@@ -40,7 +40,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import logo from "@/assets/sage-logo.png";
-import mascot from "@/assets/aiva.png";
+import mascot from "@/assets/aiva-no-bubbles.png";
 import { TASK_TOOL_NAMES, type Task } from "@/lib/assistant/tasks";
 
 export const Route = createFileRoute("/")({
