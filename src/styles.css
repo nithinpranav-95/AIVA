@@ -130,3 +130,12 @@
   box-shadow: var(--shadow-soft);
   backdrop-filter: blur(8px);
 }
+
+@keyframes mascot-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3%) scale(1.03); }
+}
+.mascot-live {
+  animation: mascot-float 4s ease-in-out infinite;
+  filter: drop-shadow(0 30px 40px color-mix(in oklab, var(--primary) 30%, transparent));
+}

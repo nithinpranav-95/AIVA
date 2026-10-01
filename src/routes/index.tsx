@@ -40,6 +40,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import logo from "@/assets/sage-logo.png";
+import mascot from "@/assets/aiva.png";
 import { TASK_TOOL_NAMES, type Task } from "@/lib/assistant/tasks";
 
 export const Route = createFileRoute("/")({
@@ -191,16 +192,38 @@ function Index() {
     textareaRef.current?.focus();
   };
 
+  const [chatOpen, setChatOpen] = useState(false);
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done);
   const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+
+  if (!chatOpen) {
+    return (
+      <button
+        type="button"
+        aria-label="Talk to AIVA"
+        onClick={() => setChatOpen(true)}
+        className="flex h-dvh w-full cursor-pointer items-center justify-center overflow-hidden"
+      >
+        <img
+          src={mascot}
+          alt="AIVA"
+          width={1024}
+          height={1024}
+          className="mascot-live h-[90vmin] w-[90vmin] object-contain"
+        />
+      </button>
+    );
+  }
 
   return (
     <div className="mx-auto flex h-dvh max-w-7xl flex-col gap-4 p-4 lg:flex-row lg:p-6">
       <main className="surface-panel flex min-h-0 flex-1 flex-col overflow-hidden">
         <header className="flex items-center justify-between border-b px-5 py-3">
           <div className="flex items-center gap-3">
-            <img src={logo} alt="Sage" width={40} height={40} className="size-10 rounded-full bg-card" />
+            <button type="button" aria-label="Back to AIVA" onClick={() => setChatOpen(false)}>
+              <img src={mascot} alt="AIVA" width={40} height={40} className="size-10 object-contain" />
+            </button>
             <div>
               <h1 className="text-xl font-semibold leading-tight">Sage</h1>
               <p className="text-xs text-muted-foreground">{today}</p>
