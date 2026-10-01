@@ -1,24 +1,362 @@
+import { useChat } from "@ai-sdk/react";
 import { createFileRoute } from "@tanstack/react-router";
+import { DefaultChatTransport, type UIMessage } from "ai";
+import {
+  BookOpen,
+  CalendarDays,
+  CalendarPlus,
+  CheckSquare,
+  Inbox,
+  ListTodo,
+  Mail,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import {
+  Conversation,
+  ConversationContent,
+  ConversationScrollButton,
+} from "@/components/ai-elements/conversation";
+import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
+import {
+  PromptInput,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "@/components/ai-elements/prompt-input";
+import { Shimmer } from "@/components/ai-elements/shimmer";
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+  type ToolPart,
+} from "@/components/ai-elements/tool";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import logo from "@/assets/sage-logo.png";
+import { TASK_TOOL_NAMES, type Task } from "@/lib/assistant/tasks";
+
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Sage — Your Personal Assistant" },
+      {
+        name: "description",
+        content: "Sage summarizes your email, books calendar slots, recaps your week and tracks your to-dos.",
+      },
+      { property: "og:title", content: "Sage — Your Personal Assistant" },
+      {
+        property: "og:description",
+        content: "Email summaries, calendar booking, a word of the day, weekly recaps and task tracking.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
+const MSG_KEY = "sage.messages.v1";
+const TASK_KEY = "sage.tasks.v1";
+const APPLIED_KEY = "sage.appliedTools.v1";
+
+const QUICK = [
+  { icon: Inbox, label: "Summarize my inbox", prompt: "Summarize my inbox from the last 24 hours." },
+  { icon: CalendarDays, label: "Summarize my week", prompt: "Summarize my week." },
+  { icon: BookOpen, label: "Word of the day", prompt: "Give me today's word of the day." },
+  {
+    icon: CalendarPlus,
+    label: "Find a free slot",
+    prompt: "Find me a free 30-minute slot tomorrow and help me book it.",
+  },
+  { icon: ListTodo, label: "What's on my list?", prompt: "What's on my to-do list?" },
+];
+
+const TOOL_META: Record<string, { label: string; icon: typeof Mail }> = {
+  search_emails: { label: "Reading your email", icon: Mail },
+  list_calendar_events: { label: "Checking your calendar", icon: CalendarDays },
+  book_calendar_slot: { label: "Booking a calendar slot", icon: CalendarPlus },
+  list_tasks: { label: "Looking at your tasks", icon: ListTodo },
+  add_task: { label: "Adding tasks", icon: Plus },
+  update_task: { label: "Updating a task", icon: CheckSquare },
+  remove_task: { label: "Removing a task", icon: Trash2 },
+};
+
 function Index() {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [newTask, setNewTask] = useState("");
+  const [input, setInput] = useState("");
+  const [errorText, setErrorText] = useState<string | null>(null);
+  const tasksRef = useRef<Task[]>([]);
+  const appliedRef = useRef<Set<string>>(new Set());
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  tasksRef.current = tasks;
+
+  const { messages, sendMessage, status, stop, setMessages } = useChat({
+    transport: new DefaultChatTransport({
+      api: "/api/chat",
+      prepareSendMessagesRequest: ({ messages: msgs }) => ({
+        body: {
+          messages: msgs,
+          tasks: tasksRef.current,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          now: new Date().toISOString(),
+        },
+      }),
+    }),
+    onError: (e) => setErrorText(e.message || "Something went wrong."),
+  });
+
+  // Load saved state after mount
+  useEffect(() => {
+    try {
+      const m = localStorage.getItem(MSG_KEY);
+      if (m) setMessages(JSON.parse(m) as UIMessage[]);
+      const t = localStorage.getItem(TASK_KEY);
+      if (t) setTasks(JSON.parse(t) as Task[]);
+      const a = localStorage.getItem(APPLIED_KEY);
+      if (a) appliedRef.current = new Set(JSON.parse(a) as string[]);
+    } catch {
+      /* ignore corrupt storage */
+    }
+    setLoaded(true);
+    textareaRef.current?.focus();
+  }, [setMessages]);
+
+  useEffect(() => {
+    if (loaded) localStorage.setItem(TASK_KEY, JSON.stringify(tasks));
+  }, [tasks, loaded]);
+
+  // Persist chat and apply task changes made by the assistant
+  useEffect(() => {
+    if (!loaded) return;
+    let latest: Task[] | null = null;
+    for (const msg of messages) {
+      if (msg.role !== "assistant") continue;
+      for (const part of msg.parts) {
+        if (!part.type.startsWith("tool-")) continue;
+        const p = part as ToolPart & { toolCallId: string; output?: { tasks?: Task[] } };
+        const name = part.type.slice(5);
+        if (
+          (TASK_TOOL_NAMES as readonly string[]).includes(name) &&
+          p.state === "output-available" &&
+          !appliedRef.current.has(p.toolCallId) &&
+          p.output?.tasks
+        ) {
+          appliedRef.current.add(p.toolCallId);
+          if (name !== "list_tasks") latest = p.output.tasks;
+        }
+      }
+    }
+    if (latest) {
+      setTasks(latest);
+      localStorage.setItem(APPLIED_KEY, JSON.stringify([...appliedRef.current]));
+    }
+    if (status === "ready" || status === "error") {
+      localStorage.setItem(MSG_KEY, JSON.stringify(messages));
+      textareaRef.current?.focus();
+    }
+  }, [messages, status, loaded]);
+
+  const busy = status === "submitted" || status === "streaming";
+
+  const send = (text: string) => {
+    if (!text.trim() || busy) return;
+    setErrorText(null);
+    sendMessage({ text });
+    setInput("");
+    textareaRef.current?.focus();
+  };
+
+  const addManualTask = (e: FormEvent) => {
+    e.preventDefault();
+    if (!newTask.trim()) return;
+    setTasks((t) => [
+      ...t,
+      { id: crypto.randomUUID(), title: newTask.trim(), done: false, createdAt: new Date().toISOString() },
+    ]);
+    setNewTask("");
+  };
+
+  const resetChat = () => {
+    setMessages([]);
+    localStorage.removeItem(MSG_KEY);
+    textareaRef.current?.focus();
+  };
+
+  const open = tasks.filter((t) => !t.done);
+  const done = tasks.filter((t) => t.done);
+  const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="mx-auto flex h-dvh max-w-7xl flex-col gap-4 p-4 lg:flex-row lg:p-6">
+      <main className="surface-panel flex min-h-0 flex-1 flex-col overflow-hidden">
+        <header className="flex items-center justify-between border-b px-5 py-3">
+          <div className="flex items-center gap-3">
+            <img src={logo} alt="Sage" width={40} height={40} className="size-10 rounded-full bg-card" />
+            <div>
+              <h1 className="text-xl font-semibold leading-tight">Sage</h1>
+              <p className="text-xs text-muted-foreground">{today}</p>
+            </div>
+          </div>
+          {messages.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={resetChat}>
+              <RotateCcw className="size-4" /> New conversation
+            </Button>
+          )}
+        </header>
+
+        <Conversation className="min-h-0 flex-1">
+          <ConversationContent className="mx-auto w-full max-w-3xl">
+            {messages.length === 0 ? (
+              <div className="flex flex-col items-center gap-6 py-10 text-center">
+                <img src={logo} alt="" width={120} height={120} className="size-28" />
+                <div>
+                  <h2 className="text-3xl font-semibold">Good to see you.</h2>
+                  <p className="mt-2 text-muted-foreground">
+                    I can read your email, manage your calendar, track your tasks and teach you a new word.
+                  </p>
+                </div>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {QUICK.map((q) => (
+                    <Button key={q.label} variant="outline" className="rounded-full" onClick={() => send(q.prompt)}>
+                      <q.icon className="size-4 text-primary" /> {q.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              messages.map((m) => (
+                <Message key={m.id} from={m.role}>
+                  <MessageContent>
+                    {m.parts.map((part, i) => {
+                      if (part.type === "text") {
+                        return m.role === "user" ? (
+                          <p key={i} className="whitespace-pre-wrap">{part.text}</p>
+                        ) : (
+                          <MessageResponse key={i}>{part.text}</MessageResponse>
+                        );
+                      }
+                      if (part.type.startsWith("tool-")) {
+                        const p = part as ToolPart & { type: `tool-${string}` };
+                        const meta = TOOL_META[part.type.slice(5)];
+                        return (
+                          <Tool key={i} defaultOpen={false}>
+                            <ToolHeader
+                              type={p.type as never}
+                              state={p.state}
+                              title={meta?.label ?? part.type.slice(5)}
+                            />
+                            <ToolContent>
+                              <ToolInput input={p.input} />
+                              <ToolOutput output={p.output} errorText={p.errorText} />
+                            </ToolContent>
+                          </Tool>
+                        );
+                      }
+                      return null;
+                    })}
+                  </MessageContent>
+                </Message>
+              ))
+            )}
+            {status === "submitted" && (
+              <Message from="assistant">
+                <MessageContent>
+                  <Shimmer>Thinking…</Shimmer>
+                </MessageContent>
+              </Message>
+            )}
+            {errorText && (
+              <p className="rounded-lg border border-destructive/40 px-4 py-3 text-sm text-destructive">{errorText}</p>
+            )}
+          </ConversationContent>
+          <ConversationScrollButton />
+        </Conversation>
+
+        <div className="border-t p-4">
+          <div className="mx-auto max-w-3xl">
+            {messages.length > 0 && (
+              <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+                {QUICK.map((q) => (
+                  <Button
+                    key={q.label}
+                    variant="secondary"
+                    size="sm"
+                    className="shrink-0 rounded-full"
+                    disabled={busy}
+                    onClick={() => send(q.prompt)}
+                  >
+                    <q.icon className="size-3.5" /> {q.label}
+                  </Button>
+                ))}
+              </div>
+            )}
+            <PromptInput onSubmit={({ text }) => send(text)}>
+              <PromptInputTextarea
+                ref={textareaRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Ask Sage anything — “book lunch with Sam Friday at 1pm”"
+              />
+              <PromptInputFooter className="justify-end">
+                <PromptInputSubmit status={status} onStop={stop} disabled={!busy && !input.trim()} />
+              </PromptInputFooter>
+            </PromptInput>
+          </div>
+        </div>
+      </main>
+
+      <aside className="surface-panel flex max-h-[40vh] flex-col overflow-hidden lg:max-h-none lg:w-80">
+        <div className="border-b px-5 py-4">
+          <h2 className="text-lg font-semibold">To-dos</h2>
+          <p className="text-xs text-muted-foreground">
+            {open.length} open · {done.length} done
+          </p>
+        </div>
+        <form onSubmit={addManualTask} className="flex gap-2 px-4 pt-4">
+          <Input value={newTask} onChange={(e) => setNewTask(e.target.value)} placeholder="Add a task…" />
+          <Button type="submit" size="icon" aria-label="Add task">
+            <Plus className="size-4" />
+          </Button>
+        </form>
+        <ul className="flex-1 space-y-1 overflow-y-auto p-4">
+          {tasks.length === 0 && (
+            <li className="py-6 text-center text-sm text-muted-foreground">
+              Nothing yet. Add one here or ask Sage.
+            </li>
+          )}
+          {[...open, ...done].map((t) => (
+            <li key={t.id} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-muted">
+              <Checkbox
+                checked={t.done}
+                className="mt-0.5"
+                onCheckedChange={(v) =>
+                  setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, done: v === true } : x)))
+                }
+              />
+              <div className="min-w-0 flex-1">
+                <p className={t.done ? "text-sm text-muted-foreground line-through" : "text-sm"}>{t.title}</p>
+                {t.due && <p className="text-xs text-accent-foreground/70">Due {t.due}</p>}
+              </div>
+              <button
+                aria-label="Delete task"
+                className="text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-destructive"
+                onClick={() => setTasks((all) => all.filter((x) => x.id !== t.id))}
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </aside>
     </div>
   );
 }
