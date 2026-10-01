@@ -3,7 +3,7 @@ const GMAIL_BATCH_URL = "https://connector-gateway.lovable.dev/google_mail/batch
 const CAL_URL = "https://connector-gateway.lovable.dev/google_calendar/calendar/v3";
 
 function keys(connectorKeyName: "GOOGLE_MAIL_API_KEY" | "GOOGLE_CALENDAR_API_KEY") {
-  const lovable = process.env.LOVABLE_API_KEY;
+  const lovable = process.env["LOVABLE_API_KEY"];
   const conn = process.env[connectorKeyName];
   if (!lovable) throw new Error("LOVABLE_API_KEY is not configured");
   if (!conn) throw new Error(`${connectorKeyName} is not configured`);
@@ -105,8 +105,8 @@ export type CalendarEvent = {
   summary: string;
   start: string;
   end: string;
-  location?: string;
-  link?: string;
+  location?: string | undefined;
+  link?: string | undefined;
 };
 
 type RawEvent = {
@@ -114,7 +114,7 @@ type RawEvent = {
   summary?: string;
   start?: { dateTime?: string; date?: string };
   end?: { dateTime?: string; date?: string };
-  location?: string;
+  location?: string | undefined;
   htmlLink?: string;
 };
 
