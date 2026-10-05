@@ -162,3 +162,39 @@ export async function createEvent(input: {
   })) as RawEvent;
   return toEvent(e);
 }
+
+export async function deleteEvent(id: string) {
+  const res = await fetch(`${CAL_URL}/calendars/primary/events/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: keys("GOOGLE_CALENDAR_API_KEY"),
+  });
+  if (!res.ok && res.status !== 410) {
+    const t = await res.text();
+    throw new Error(`Could not delete event [${res.status}]: ${t.slice(0, 300)}`);
+  }
+  return { deleted: id };
+}
+
+function b64url(s: string) {
+  const bytes = new TextEncoder().encode(s);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export async function sendEmail(input: { to: string; subject: string; body: string }) {
+  const subj = `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(input.subject)))}?=`;
+  const mime = [
+    `To: ${input.to}`,
+    `Subject: ${subj}`,
+    "MIME-Version: 1.0",
+    'Content-Type: text/plain; charset="UTF-8"',
+    "",
+    input.body,
+  ].join("\r\n");
+  const r = (await gw(`${GMAIL_URL}/users/me/messages/send`, "GOOGLE_MAIL_API_KEY", {
+    method: "POST",
+    body: JSON.stringify({ raw: b64url(mime) }),
+  })) as { id: string };
+  return { sent: true, id: r.id };
+}
