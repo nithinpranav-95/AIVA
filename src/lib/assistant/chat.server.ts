@@ -7,7 +7,8 @@ import {
   getLovableAiGatewayRunId,
   withLovableAiGatewayRunIdHeader,
 } from "@/lib/ai/run-id.server";
-import { createEvent, listEvents, searchEmails } from "./google.server";
+import { createEvent, deleteEvent, listEvents, searchEmails, sendEmail } from "./google.server";
+import { getNews, getWeather, getWordOfDay } from "./info.server";
 import type { Task } from "./tasks";
 
 const MODEL = "openai/gpt-6-astra";
@@ -127,15 +128,52 @@ export async function handleChat(request: Request) {
     }),
   };
 
-  const system = `You are Sage, the user's warm, concise personal assistant.
-Current time: ${now} (user's time zone: ${tz}). Always reason about dates in this time zone.
+  const allTools = {
+    ...tools,
+    delete_calendar_event: tool({
+      description:
+        "Delete/cancel an event on the user's Google Calendar by event id (from list_calendar_events). Only call after the user confirmed which event to delete.",
+      inputSchema: z.object({ id: z.string() }),
+      execute: async ({ id }) => deleteEvent(id),
+    }),
+    send_email: tool({
+      description:
+        "Send an email from the user's Gmail. Only call after showing the full draft (to, subject, body) and the user explicitly confirmed sending.",
+      inputSchema: z.object({ to: z.string(), subject: z.string(), body: z.string() }),
+      execute: async (input) => sendEmail(input),
+    }),
+    get_weather: tool({
+      description: "Live weather now plus a 3-day forecast for a city.",
+      inputSchema: z.object({ city: z.string() }),
+      execute: async ({ city }) => getWeather(city),
+    }),
+    get_news: tool({
+      description: "Top breaking headlines from the BBC News feed.",
+      inputSchema: z.object({ limit: z.number().describe("1-15") }),
+      execute: async ({ limit }) => ({ headlines: await getNews(limit) }),
+    }),
+    get_word_of_the_day: tool({
+      description: "Today's official Merriam-Webster Word of the Day.",
+      inputSchema: z.object({}),
+      execute: async () => getWordOfDay(),
+    }),
+  };
+
+  const system = `You are AIVA, the user's warm, concise personal assistant. Replies may be read aloud, so keep them short and natural.
+Current time: ${now} (user's time zone: ${tz}). Always reason about dates in this time zone. Default city for weather: Berlin.
 
 Capabilities:
-- Summarize email: use search_emails (e.g. "in:inbox newer_than:1d"). Group by importance, call out anything needing a reply, keep it skimmable.
-- Calendar: use list_calendar_events to see the schedule and find free slots (assume working hours 09:00-18:00 unless told otherwise). To book, propose a specific slot and ask the user to confirm; only call book_calendar_slot after they say yes.
-- Word of the day: give one interesting, uncommon English word with pronunciation, part of speech, definition, an example sentence and a short origin. No tool needed. Vary it using the date.
-- Week summary: fetch this week's calendar events (Monday to Sunday), recent emails (newer_than:7d), and the task list, then write a short recap: highlights, meetings, open tasks, what's coming up.
-- Tasks: manage the user's to-do list with the task tools. The current list is: ${JSON.stringify(tasks)}.
+- Email: search_emails (e.g. "is:unread in:inbox" for unread). Group by importance, call out anything needing a reply.
+- Send email: draft it, show to/subject/body, ask for confirmation, then send_email.
+- Calendar: list_calendar_events to view schedule / find free slots (working hours 09:00-18:00). To book, propose a slot and only call book_calendar_slot after the user says yes.
+- Delete/cancel: find the event with list_calendar_events, confirm which one, then delete_calendar_event.
+- Double bookings: list the next 14 days, find overlapping or duplicate events (same title & time), present them, and delete only the ones the user approves.
+- Scan Gmail for bookings: search_emails with e.g. "newer_than:60d (flight OR hotel OR booking OR reservation OR ticket OR confirmation)", extract dates/times, check the calendar for existing entries, propose the missing ones and book after confirmation.
+- Weekly schedule: list the next 7 days and give a day-by-day agenda, flagging conflicts.
+- Weather: get_weather. News: get_news. Word of the day: get_word_of_the_day (explain meaning and an example).
+- Daily briefing: weather, word of the day, today's events, unread emails, top 5 headlines, open tasks.
+- Week summary: this week's events, recent emails (newer_than:7d) and tasks.
+- Tasks: manage with the task tools. Current list: ${JSON.stringify(tasks)}.
 
 Format answers in tidy markdown with short headings and bullets. Never invent emails, events or tasks. If a tool fails, say so plainly.`;
 
@@ -151,7 +189,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
     model: provider.responses(MODEL),
     system,
     messages: await convertToModelMessages(messages),
-    tools,
+    tools: allTools,
     stopWhen: isStepCount(50),
     abortSignal: request.signal,
     providerOptions: {
