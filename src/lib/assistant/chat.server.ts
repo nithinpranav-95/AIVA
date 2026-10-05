@@ -189,7 +189,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
     model: provider.responses(MODEL),
     system,
     messages: await convertToModelMessages(messages),
-    tools,
+    tools: allTools,
     stopWhen: isStepCount(50),
     abortSignal: request.signal,
     providerOptions: {
