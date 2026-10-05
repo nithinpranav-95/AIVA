@@ -6,10 +6,19 @@ import {
   CalendarDays,
   CalendarPlus,
   CheckSquare,
-  Inbox,
   ListTodo,
   Mail,
+  Mic,
+  MicOff,
+  Newspaper,
   Plus,
+  Send,
+  Sun,
+  Volume2,
+  VolumeX,
+  Sunrise,
+  CopyX,
+  Ticket,
   RotateCcw,
   Trash2,
 } from "lucide-react";
@@ -39,19 +48,18 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import logo from "@/assets/sage-logo.png";
 import mascot from "@/assets/aiva-no-bubbles.png";
 import { TASK_TOOL_NAMES, type Task } from "@/lib/assistant/tasks";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Sage — Your Personal Assistant" },
+      { title: "AIVA — Your Personal Assistant" },
       {
         name: "description",
-        content: "Sage summarizes your email, books calendar slots, recaps your week and tracks your to-dos.",
+        content: "AIVA reads and sends your email, manages your calendar, briefs you on weather and news, and tracks your to-dos — by voice or text.",
       },
-      { property: "og:title", content: "Sage — Your Personal Assistant" },
+      { property: "og:title", content: "AIVA — Your Personal Assistant" },
       {
         property: "og:description",
         content: "Email summaries, calendar booking, a word of the day, weekly recaps and task tracking.",
@@ -66,10 +74,39 @@ export const Route = createFileRoute("/")({
 const MSG_KEY = "sage.messages.v1";
 const TASK_KEY = "sage.tasks.v1";
 const APPLIED_KEY = "sage.appliedTools.v1";
+const MUTE_KEY = "aiva.muted.v1";
+
+type Mood = "idle" | "listening" | "thinking" | "speaking" | "error";
+
+function plainForSpeech(md: string) {
+  return md
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[#*_`>|~-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 1200);
+}
+
+type Recog = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
 
 const QUICK = [
-  { icon: Inbox, label: "Summarize my inbox", prompt: "Summarize my inbox from the last 24 hours." },
-  { icon: CalendarDays, label: "Summarize my week", prompt: "Summarize my week." },
+  { icon: Sunrise, label: "Today's briefing", prompt: "Give me my daily briefing." },
+  { icon: Sun, label: "Weather", prompt: "What's the weather like?" },
+  { icon: Newspaper, label: "Top news", prompt: "What are the top news headlines?" },
+  { icon: Mail, label: "Unread emails", prompt: "Summarize my unread emails." },
+  { icon: Ticket, label: "Scan for bookings", prompt: "Scan my emails for bookings and add any missing ones to my calendar." },
+  { icon: CopyX, label: "Clean double bookings", prompt: "Check my calendar for double bookings over the next two weeks." },
+    { icon: CalendarDays, label: "My next 7 days", prompt: "Give me my schedule for the next 7 days." },
   { icon: BookOpen, label: "Word of the day", prompt: "Give me today's word of the day." },
   {
     icon: CalendarPlus,
@@ -87,6 +124,11 @@ const TOOL_META: Record<string, { label: string; icon: typeof Mail }> = {
   add_task: { label: "Adding tasks", icon: Plus },
   update_task: { label: "Updating a task", icon: CheckSquare },
   remove_task: { label: "Removing a task", icon: Trash2 },
+  delete_calendar_event: { label: "Cancelling an event", icon: Trash2 },
+  send_email: { label: "Sending an email", icon: Send },
+  get_weather: { label: "Checking the weather", icon: Sun },
+  get_news: { label: "Reading the news", icon: Newspaper },
+  get_word_of_the_day: { label: "Fetching the word of the day", icon: BookOpen },
 };
 
 function Index() {
@@ -99,6 +141,11 @@ function Index() {
   const appliedRef = useRef<Set<string>>(new Set());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   tasksRef.current = tasks;
+  const [muted, setMuted] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const recogRef = useRef<Recog | null>(null);
+  const spokenRef = useRef<Set<string>>(new Set());
 
   const { messages, sendMessage, status, stop, setMessages } = useChat({
     transport: new DefaultChatTransport({
@@ -124,6 +171,8 @@ function Index() {
       if (t) setTasks(JSON.parse(t) as Task[]);
       const a = localStorage.getItem(APPLIED_KEY);
       if (a) appliedRef.current = new Set(JSON.parse(a) as string[]);
+      setMuted(localStorage.getItem(MUTE_KEY) === "1");
+      if (m) for (const x of JSON.parse(m) as UIMessage[]) spokenRef.current.add(x.id);
     } catch {
       /* ignore corrupt storage */
     }
@@ -168,6 +217,100 @@ function Index() {
 
   const busy = status === "submitted" || status === "streaming";
 
+  // Speak finished assistant replies
+  useEffect(() => {
+    if (!loaded || status !== "ready") return;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== "assistant" || spokenRef.current.has(last.id)) return;
+    spokenRef.current.add(last.id);
+    if (muted || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const text = plainForSpeech(
+      last.parts.map((p) => (p.type === "text" ? p.text : "")).join(" "),
+    );
+    if (!text) return;
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices();
+    const v =
+      voices.find((x) => /female|samantha|zira|google uk english female|aria|jenny/i.test(x.name)) ??
+      voices.find((x) => x.lang.startsWith("en"));
+    if (v) u.voice = v;
+    u.onstart = () => setSpeaking(true);
+    u.onend = () => setSpeaking(false);
+    u.onerror = () => setSpeaking(false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }, [messages, status, loaded, muted]);
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    localStorage.setItem(MUTE_KEY, next ? "1" : "0");
+    if (next) {
+      window.speechSynthesis?.cancel();
+      setSpeaking(false);
+    }
+  };
+
+  const toggleMic = () => {
+    if (listening) {
+      recogRef.current?.stop();
+      return;
+    }
+    const w = window as unknown as { SpeechRecognition?: new () => Recog; webkitSpeechRecognition?: new () => Recog };
+    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Ctor) {
+      setErrorText("Voice input isn't supported in this browser. Try Chrome or Edge.");
+      return;
+    }
+    window.speechSynthesis?.cancel();
+    const r = new Ctor();
+    r.lang = navigator.language || "en-US";
+    r.interimResults = true;
+    r.continuous = false;
+    let finalText = "";
+    r.onresult = (e) => {
+      let t = "";
+      for (let i = 0; i < e.results.length; i++) {
+        const res = e.results[i]!;
+        t += res[0]?.transcript ?? "";
+        if (res.isFinal) finalText = t;
+      }
+      setInput(t);
+    };
+    r.onerror = () => setListening(false);
+    r.onend = () => {
+      setListening(false);
+      if (finalText.trim()) send(finalText);
+    };
+    recogRef.current = r;
+    setListening(true);
+    r.start();
+  };
+
+  const mood: Mood = listening
+    ? "listening"
+    : busy
+      ? "thinking"
+      : speaking
+        ? "speaking"
+        : errorText
+          ? "error"
+          : "idle";
+  const moodClass = {
+    idle: "mascot-live",
+    listening: "mascot-listening",
+    thinking: "mascot-thinking",
+    speaking: "mascot-speaking",
+    error: "mascot-error",
+  }[mood];
+  const moodLabel = {
+    idle: "Ready",
+    listening: "Listening…",
+    thinking: "Thinking…",
+    speaking: "Speaking…",
+    error: "Something went wrong",
+  }[mood];
+
   const send = (text: string) => {
     if (!text.trim() || busy) return;
     setErrorText(null);
@@ -210,7 +353,7 @@ function Index() {
           alt="AIVA"
           width={1024}
           height={1024}
-          className="mascot-live h-[90vmin] w-[90vmin] object-contain"
+          className={`${moodClass} h-[90vmin] w-[90vmin] object-contain`}
         />
       </button>
     );
@@ -222,29 +365,36 @@ function Index() {
         <header className="flex items-center justify-between border-b px-5 py-3">
           <div className="flex items-center gap-3">
             <button type="button" aria-label="Back to AIVA" onClick={() => setChatOpen(false)}>
-              <img src={mascot} alt="AIVA" width={40} height={40} className="size-10 object-contain" />
+              <img src={mascot} alt="AIVA" width={56} height={56} className={`${moodClass} size-14 object-contain`} />
             </button>
             <div>
-              <h1 className="text-xl font-semibold leading-tight">Sage</h1>
-              <p className="text-xs text-muted-foreground">{today}</p>
+              <h1 className="text-xl font-semibold leading-tight">AIVA</h1>
+              <p className="text-xs text-muted-foreground" aria-live="polite">
+                {moodLabel} · {today}
+              </p>
             </div>
           </div>
-          {messages.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={resetChat}>
-              <RotateCcw className="size-4" /> New conversation
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="icon" onClick={toggleMute} aria-label={muted ? "Turn voice on" : "Mute voice"}>
+              {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
             </Button>
-          )}
+            {messages.length > 0 && (
+              <Button variant="ghost" size="sm" onClick={resetChat}>
+                <RotateCcw className="size-4" /> Clear history
+              </Button>
+            )}
+          </div>
         </header>
 
         <Conversation className="min-h-0 flex-1">
           <ConversationContent className="mx-auto w-full max-w-3xl">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center gap-6 py-10 text-center">
-                <img src={logo} alt="" width={120} height={120} className="size-28" />
+                <img src={mascot} alt="" width={160} height={160} className={`${moodClass} size-36 object-contain`} />
                 <div>
                   <h2 className="text-3xl font-semibold">Good to see you.</h2>
                   <p className="mt-2 text-muted-foreground">
-                    I can read your email, manage your calendar, track your tasks and teach you a new word.
+                    Talk or type. I can handle your email and calendar, brief you on weather and news, and track your to-dos.
                   </p>
                 </div>
                 <div className="flex flex-wrap justify-center gap-2">
@@ -327,9 +477,18 @@ function Index() {
                 ref={textareaRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask Sage anything — “book lunch with Sam Friday at 1pm”"
+                placeholder="Ask AIVA anything — or tap the mic"
               />
-              <PromptInputFooter className="justify-end">
+              <PromptInputFooter className="justify-end gap-2">
+                <Button
+                  type="button"
+                  variant={listening ? "default" : "ghost"}
+                  size="icon"
+                  onClick={toggleMic}
+                  aria-label={listening ? "Stop listening" : "Speak to AIVA"}
+                >
+                  {listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+                </Button>
                 <PromptInputSubmit status={status} onStop={stop} disabled={!busy && !input.trim()} />
               </PromptInputFooter>
             </PromptInput>
@@ -353,7 +512,7 @@ function Index() {
         <ul className="flex-1 space-y-1 overflow-y-auto p-4">
           {tasks.length === 0 && (
             <li className="py-6 text-center text-sm text-muted-foreground">
-              Nothing yet. Add one here or ask Sage.
+              Nothing yet. Add one here or ask AIVA.
             </li>
           )}
           {[...open, ...done].map((t) => (
