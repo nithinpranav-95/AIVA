@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { describe, it as test } from "node:test";
+import { strict as assert } from "node:assert";
 import { getTaskAccountability, type Task } from "./tasks";
 
 const task = (changes: Partial<Task> = {}): Task => ({
@@ -9,20 +10,20 @@ const now = new Date(2026, 9, 6, 22, 28);
 
 describe("AIVA task accountability", () => {
   test("unfinished tasks trigger meltdown even without a due date", () => {
-    expect(getTaskAccountability([task()], now).meltdown).toBe(true);
+    assert.equal(getTaskAccountability([task()], now).meltdown, true);
   });
   test("past due unfinished tasks are overdue", () => {
-    expect(getTaskAccountability([task({ due: "2026-10-05" })], now).overdue.map(t => t.id)).toEqual(["task-1"]);
+    assert.deepEqual(getTaskAccountability([task({ due: "2026-10-05" })], now).overdue.map(t => t.id), ["task-1"]);
   });
   test("tasks due today are not overdue", () => {
-    expect(getTaskAccountability([task({ due: "2026-10-06" })], now).overdue).toEqual([]);
+    assert.deepEqual(getTaskAccountability([task({ due: "2026-10-06" })], now).overdue, []);
   });
   test("completing all tasks clears meltdown, including past due tasks", () => {
     const result = getTaskAccountability([task({ done: true, due: "2026-10-05" })], now);
-    expect(result.meltdown).toBe(false);
-    expect(result.overdue).toEqual([]);
+    assert.equal(result.meltdown, false);
+    assert.deepEqual(result.overdue, []);
   });
   test("an empty task list stays calm", () => {
-    expect(getTaskAccountability([], now).meltdown).toBe(false);
+    assert.equal(getTaskAccountability([], now).meltdown, false);
   });
 });
