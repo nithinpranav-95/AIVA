@@ -11,3 +11,4 @@
 
 - Assistant chat streams from `src/routes/api/chat.ts` → `src/lib/assistant/chat.server.ts`; Gmail/Calendar go through connector gateway helpers in `google.server.ts`. Why: keeps keys and model calls server-side.
 - Tasks and chat history live in browser localStorage; the client sends tasks with each request and applies task-tool outputs by toolCallId. Why: user chose single conversation, browser-only storage.
+- Derive task accountability locally with getTaskAccountability and render all mascot instances through AivaMascot. Why: task completion immediately clears visual stress without extra model calls, with consistent reduced-motion support.
