@@ -21,6 +21,7 @@ import {
   Ticket,
   RotateCcw,
   Trash2,
+  TriangleAlert,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -48,8 +49,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import mascot from "@/assets/aiva-no-bubbles.png";
-import { TASK_TOOL_NAMES, type Task } from "@/lib/assistant/tasks";
+import { AivaMascot } from "@/components/aiva-mascot";
+import { getTaskAccountability, TASK_TOOL_NAMES, type Task } from "@/lib/assistant/tasks";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -76,7 +77,7 @@ const TASK_KEY = "sage.tasks.v1";
 const APPLIED_KEY = "sage.appliedTools.v1";
 const MUTE_KEY = "aiva.muted.v1";
 
-type Mood = "idle" | "listening" | "thinking" | "speaking" | "error";
+type Mood = "idle" | "listening" | "thinking" | "speaking" | "error" | "stressed";
 
 function plainForSpeech(md: string) {
   return md
@@ -145,6 +146,7 @@ function Index() {
   const [muted, setMuted] = useState(false);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [clock, setClock] = useState(() => new Date());
   const recogRef = useRef<Recog | null>(null);
   const spokenRef = useRef<Set<string>>(new Set());
 
@@ -217,6 +219,12 @@ function Index() {
   }, [messages, status, loaded]);
 
   const busy = status === "submitted" || status === "streaming";
+  const accountability = getTaskAccountability(tasks, clock);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Speak finished assistant replies
   useEffect(() => {
@@ -296,13 +304,14 @@ function Index() {
         ? "speaking"
         : errorText
           ? "error"
-          : "idle";
+          : accountability.meltdown ? "stressed" : "idle";
   const moodClass = {
     idle: "mascot-live",
     listening: "mascot-listening",
     thinking: "mascot-thinking",
     speaking: "mascot-speaking",
     error: "mascot-error",
+    stressed: "mascot-meltdown",
   }[mood];
   const moodLabel = {
     idle: "Ready",
@@ -310,6 +319,7 @@ function Index() {
     thinking: "Thinking…",
     speaking: "Speaking…",
     error: "Something went wrong",
+    stressed: accountability.overdue.length ? "Stressed · overdue tasks" : "Stressed · unfinished tasks",
   }[mood];
 
   const send = (text: string) => {
@@ -343,20 +353,15 @@ function Index() {
 
   if (!chatOpen) {
     return (
-      <button
+      <Button
+        variant="ghost"
         type="button"
         aria-label="Talk to AIVA"
         onClick={() => setChatOpen(true)}
-        className="flex h-dvh w-full cursor-pointer items-center justify-center overflow-hidden"
+        className="flex h-dvh w-full cursor-pointer items-center justify-center overflow-hidden rounded-none p-0 hover:bg-transparent"
       >
-        <img
-          src={mascot}
-          alt="AIVA"
-          width={1024}
-          height={1024}
-          className={`${moodClass} h-[90vmin] w-[90vmin] object-contain`}
-        />
-      </button>
+        <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} className="h-[90vmin] w-[90vmin]" />
+      </Button>
     );
   }
 
@@ -365,9 +370,9 @@ function Index() {
       <main className="surface-panel flex min-h-0 flex-1 flex-col overflow-hidden">
         <header className="flex items-center justify-between border-b px-5 py-3">
           <div className="flex items-center gap-3">
-            <button type="button" aria-label="Back to AIVA" onClick={() => setChatOpen(false)}>
-              <img src={mascot} alt="AIVA" width={56} height={56} className={`${moodClass} size-14 object-contain`} />
-            </button>
+            <Button variant="ghost" className="size-14 p-0" type="button" aria-label="Back to AIVA" onClick={() => setChatOpen(false)}>
+              <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} className="size-14" />
+            </Button>
             <div>
               <h1 className="text-xl font-semibold leading-tight">AIVA</h1>
               <p className="text-xs text-muted-foreground" aria-live="polite">
@@ -387,11 +392,22 @@ function Index() {
           </div>
         </header>
 
+        {accountability.meltdown && (
+          <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3 border-b border-destructive/30 bg-destructive/10 px-5 py-3">
+            <TriangleAlert className="size-5 shrink-0 text-destructive" />
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-semibold text-destructive">{accountability.overdue.length ? `${accountability.overdue.length} overdue · AIVA is stressed` : `${accountability.unfinished.length} unfinished · AIVA is stressed`}</p>
+              <p className="break-words">{(accountability.overdue[0] ?? accountability.unfinished[0])?.title} — finished, or still pending?</p>
+            </div>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => send("Check in on my unfinished tasks, starting with overdue ones. Ask whether I've finished each task, one at a time. If not, ask for a realistic next step or new due date.")}>Check in</Button>
+          </div>
+        )}
+
         <Conversation className="min-h-0 flex-1">
           <ConversationContent className="mx-auto w-full max-w-3xl">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center gap-6 py-10 text-center">
-                <img src={mascot} alt="" width={160} height={160} className={`${moodClass} size-36 object-contain`} />
+                <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} className="size-36" />
                 <div>
                   <h2 className="text-3xl font-semibold">Good to see you.</h2>
                   <p className="mt-2 text-muted-foreground">
@@ -519,6 +535,7 @@ function Index() {
           {[...open, ...done].map((t) => (
             <li key={t.id} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-muted">
               <Checkbox
+                aria-label={`Mark ${t.title} ${t.done ? "unfinished" : "done"}`}
                 checked={t.done}
                 className="mt-0.5"
                 onCheckedChange={(v) =>
@@ -527,7 +544,7 @@ function Index() {
               />
               <div className="min-w-0 flex-1">
                 <p className={t.done ? "text-sm text-muted-foreground line-through" : "text-sm"}>{t.title}</p>
-                {t.due && <p className="text-xs text-accent-foreground/70">Due {t.due}</p>}
+                {t.due && <p className={`text-xs ${accountability.overdue.some((task) => task.id === t.id) ? "font-semibold text-destructive" : "text-muted-foreground"}`}>{accountability.overdue.some((task) => task.id === t.id) ? "Overdue" : "Due"} {t.due}</p>}
               </div>
               <button
                 aria-label="Delete task"
