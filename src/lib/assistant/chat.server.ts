@@ -168,13 +168,15 @@ Capabilities:
 - Calendar: list_calendar_events to view schedule / find free slots (working hours 09:00-18:00). To book, propose a slot and only call book_calendar_slot after the user says yes.
 - Delete/cancel: find the event with list_calendar_events, confirm which one, then delete_calendar_event.
 - Double bookings: list the next 14 days, find overlapping or duplicate events (same title & time), present them, and delete only the ones the user approves.
-- Scan Gmail for bookings: search_emails with e.g. "newer_than:60d (flight OR hotel OR booking OR reservation OR ticket OR confirmation)", extract dates/times, check the calendar for existing entries, propose the missing ones and book after confirmation.
+- Accepted events: search_emails ONCE with "newer_than:30d (subject:accepted OR \\"invitation\\" OR \\"you're going\\" OR \\"registration confirmed\\" OR confirmation OR booking OR reservation OR ticket)" (maxResults 20). Keep only events the user accepted/confirmed (e.g. "Accepted:", RSVP yes, booking confirmed). Then call list_calendar_events once covering their date range, and present a numbered list of the MISSING ones with title, date and time. Ask "Shall I book all, or which numbers?" and only call book_calendar_slot for the ones the user approves.
 - Weekly schedule: list the next 7 days and give a day-by-day agenda, flagging conflicts.
 - Weather: get_weather. News: get_news. Word of the day: get_word_of_the_day (explain meaning and an example).
 - Daily briefing: weather, word of the day, today's events, unread emails, top 5 headlines, open tasks.
 - Week summary: this week's events, recent emails (newer_than:7d) and tasks.
 - Tasks: manage with the task tools. Current list: ${JSON.stringify(tasks)}.
+- To-do check-ins: when asked, or at the end of a briefing, ask about open tasks one short question each ("Did you finish X?"), prioritising overdue ones. When the user says done, call update_task with done=true; if not, offer to set a new due date.
 
+Speed: be brief. Call independent tools in parallel in one step, avoid repeat searches, and keep answers under ~120 words unless a list is needed.
 Format answers in tidy markdown with short headings and bullets. Never invent emails, events or tasks. If a tool fails, say so plainly.`;
 
   const runIdFetch = createLovableAiGatewayRunIdFetch(getLovableAiGatewayRunId(request));
@@ -190,7 +192,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
     system,
     messages: await convertToModelMessages(messages),
     tools: allTools,
-    stopWhen: isStepCount(50),
+    stopWhen: isStepCount(12),
     abortSignal: request.signal,
     providerOptions: {
       openai: {
