@@ -880,18 +880,6 @@ function Index() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {open.length > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPendingConfirm({ type: "batch_move" })}
-                className="h-8 gap-1 text-xs font-medium"
-                title="Move all open to-dos to tomorrow"
-              >
-                <CalendarPlus className="size-3.5 text-primary" />
-                Move to tomorrow
-              </Button>
-            )}
             <Button
               variant="outline"
               size="sm"
