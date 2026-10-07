@@ -70,7 +70,7 @@ export const APIS: Record<string, ApiEntry> = {
     secretName: "GEMINI_API_KEY",
     endpoint: "https://generativelanguage.googleapis.com/v1beta",
     getKeyUrl: "https://aistudio.google.com/apikey",
-    status: "needs-key",
+    status: "connected",
   },
   elevenLabs: {
     label: "ElevenLabs",
@@ -78,7 +78,7 @@ export const APIS: Record<string, ApiEntry> = {
     secretName: "ELEVENLABS_API_KEY",
     endpoint: "https://api.elevenlabs.io/v1",
     getKeyUrl: "https://elevenlabs.io/app/settings/api-keys",
-    status: "needs-key",
+    status: "connected",
   },
   merriamWebster: {
     label: "Merriam-Webster",
@@ -86,7 +86,7 @@ export const APIS: Record<string, ApiEntry> = {
     secretName: "MERRIAM_WEBSTER_API_KEY",
     endpoint: "https://dictionaryapi.com/api/v3",
     getKeyUrl: "https://dictionaryapi.com/register/index",
-    status: "needs-key",
+    status: "connected",
   },
 };
 
