@@ -63,5 +63,36 @@ export async function getWordOfDay() {
   const items = await rss("https://www.merriam-webster.com/wotd/feed/rss2");
   const w = items[0];
   if (!w) throw new Error("No word of the day found");
+
+  // Enrich with the official Merriam-Webster dictionary API when a key is configured
+  const mwKey = process.env["MERRIAM_WEBSTER_API_KEY"];
+  if (mwKey) {
+    try {
+      const word = w.title.replace(/[^a-zA-Z -].*$/, "").trim().toLowerCase();
+      const res = await fetch(
+        `https://dictionaryapi.com/api/v3/references/collegiate/json/${encodeURIComponent(word)}?key=${mwKey}`,
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          fl?: string;
+          shortdef?: string[];
+          meta?: { stems?: string[] };
+        }[];
+        const entry = data.find((e) => Array.isArray(e.shortdef) && e.shortdef.length > 0);
+        if (entry) {
+          return {
+            word: w.title,
+            partOfSpeech: entry.fl ?? "",
+            definitions: entry.shortdef ?? [],
+            details: w.description.slice(0, 1500),
+            link: w.link,
+            date: w.date,
+          };
+        }
+      }
+    } catch (e) {
+      console.error("Merriam-Webster lookup failed:", e);
+    }
+  }
   return { word: w.title, details: w.description.slice(0, 1500), link: w.link, date: w.date };
 }
