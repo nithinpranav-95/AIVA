@@ -252,15 +252,16 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
   let targetModel: any;
   let runIdFetch: any = null;
 
-  if (geminiApiKey && !geminiApiKey.includes("your_")) {
-    const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
-    targetModel = google("gemini-3.8-flash");
-  } else if (groqApiKey && !groqApiKey.includes("your_")) {
+  if (groqApiKey && !groqApiKey.includes("your_")) {
+    // Groq engine (100% free Llama 3.3 70B) as reliable primary/fallback
     const groq = createOpenAI({
       baseURL: "https://api.groq.com/openai/v1",
       apiKey: groqApiKey,
     });
     targetModel = groq("llama-3.3-70b-versatile");
+  } else if (geminiApiKey && !geminiApiKey.includes("your_")) {
+    const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
+    targetModel = google("gemini-1.5-flash");
   } else {
     runIdFetch = createLovableAiGatewayRunIdFetch(getLovableAiGatewayRunId(request));
     const provider = createOpenAI({
@@ -287,7 +288,9 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
     onError: (err) => {
       console.error("chat error", err);
       const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("402")) return "You're out of AI credits. Add credits in your workspace billing settings.";
+      if (msg.includes("402") || msg.includes("prepayment") || msg.includes("depleted") || msg.includes("credits")) {
+        return "Your Gemini API prepayment credits are depleted. Please top up your billing at https://aistudio.google.com/app/plan_information or enjoy free AI using Groq.";
+      }
       if (msg.includes("429")) return "Too many requests right now — please try again in a moment.";
       return msg;
     },
