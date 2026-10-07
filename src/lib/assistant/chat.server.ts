@@ -23,6 +23,7 @@ const bodySchema = z.object({
         title: z.string(),
         done: z.boolean(),
         due: z.string().nullable().optional(),
+        time: z.string().nullable().optional(),
         createdAt: z.string(),
       }),
     )
@@ -85,14 +86,19 @@ export async function handleChat(request: Request) {
       description: "Add one or more to-dos/tasks.",
       inputSchema: z.object({
         items: z.array(
-          z.object({ title: z.string(), due: z.string().nullable().describe("YYYY-MM-DD or null") }),
+          z.object({
+            title: z.string(),
+            due: z.string().nullable().optional().describe("YYYY-MM-DD or null"),
+            time: z.string().nullable().optional().describe("Time like '14:30' or '09:00 AM' or null"),
+          }),
         ),
       }),
       execute: async ({ items }) => {
         const added = items.map((i) => ({
           id: crypto.randomUUID(),
           title: i.title,
-          due: i.due,
+          due: i.due ?? null,
+          time: i.time ?? null,
           done: false,
           createdAt: new Date().toISOString(),
         }));
@@ -101,18 +107,25 @@ export async function handleChat(request: Request) {
       },
     }),
     update_task: tool({
-      description: "Mark a task done/undone or rename it / change its due date. Use the task id from list_tasks.",
+      description: "Mark a task done/undone or rename it / change its due date or time. Use the task id from list_tasks.",
       inputSchema: z.object({
         id: z.string(),
-        done: z.boolean().nullable(),
-        title: z.string().nullable(),
-        due: z.string().nullable(),
+        done: z.boolean().nullable().optional(),
+        title: z.string().nullable().optional(),
+        due: z.string().nullable().optional(),
+        time: z.string().nullable().optional(),
       }),
-      execute: async ({ id, done, title, due }) => {
+      execute: async ({ id, done, title, due, time }) => {
         if (!tasks.some((t) => t.id === id)) throw new Error("Task not found");
         tasks = tasks.map((t) =>
           t.id === id
-            ? { ...t, done: done ?? t.done, title: title ?? t.title, due: due ?? t.due }
+            ? {
+                ...t,
+                done: done ?? t.done,
+                title: title ?? t.title,
+                due: due !== undefined ? due : t.due,
+                time: time !== undefined ? time : t.time,
+              }
             : t,
         );
         return { tasks };
@@ -173,8 +186,8 @@ Capabilities:
 - Weather: get_weather. News: get_news. Word of the day: get_word_of_the_day (explain meaning and an example).
 - Daily briefing: weather, word of the day, today's events, unread emails, top 5 headlines, open tasks.
 - Week summary: this week's events, recent emails (newer_than:7d) and tasks.
-- Tasks: manage with the task tools. Current list: ${JSON.stringify(tasks)}.
-- To-do check-ins: when asked, or at the end of a briefing, ask about open tasks one short question each ("Did you finish X?"), prioritising overdue ones. When the user says done, call update_task with done=true; if not, offer to set a new due date.
+- Tasks: manage with task tools. Current list: ${JSON.stringify(tasks)}. Tasks can include optional due dates (YYYY-MM-DD) and optional times (e.g. "14:30" or "09:00 AM"). Every week must have a minimum of 10 to-dos listed. When all 10+ to-dos for a week are completed, the user is offered a weekly completion badge!
+- To-do check-ins: when asked, or at the end of a briefing, ask about open tasks one short question each ("Did you finish X?"), prioritising overdue ones. When the user says done, call update_task with done=true; if not, offer to set a new due date or time.
 
 Speed: be brief. Call independent tools in parallel in one step, avoid repeat searches, and keep answers under ~120 words unless a list is needed.
 Format answers in tidy markdown with short headings and bullets. Never invent emails, events or tasks. If a tool fails, say so plainly.`;

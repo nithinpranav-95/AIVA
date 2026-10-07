@@ -2,26 +2,30 @@ import { useChat } from "@ai-sdk/react";
 import { createFileRoute } from "@tanstack/react-router";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import {
+  Award,
   BookOpen,
   CalendarDays,
   CalendarPlus,
   CheckSquare,
+  Clock,
+  CopyX,
   ListTodo,
   Mail,
   Mic,
   MicOff,
   Newspaper,
   Plus,
-  Send,
-  Sun,
-  Volume2,
-  VolumeX,
-  Sunrise,
-  CopyX,
-  Ticket,
   RotateCcw,
+  Send,
+  Sparkles,
+  Sun,
+  Sunrise,
+  Ticket,
   Trash2,
   TriangleAlert,
+  Trophy,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -49,8 +53,28 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Badge as UIBadge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { AivaMascot } from "@/components/aiva-mascot";
-import { getTaskAccountability, TASK_TOOL_NAMES, type Task } from "@/lib/assistant/tasks";
+import {
+  createBadgeForWeek,
+  fillWeeklyTasksToMinimum,
+  getTaskAccountability,
+  getWeekRangeLabel,
+  getWeeklyStats,
+  MIN_WEEKLY_TASKS,
+  TASK_TOOL_NAMES,
+  type Badge,
+  type Task,
+} from "@/lib/assistant/tasks";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -76,6 +100,7 @@ const MSG_KEY = "sage.messages.v1";
 const TASK_KEY = "sage.tasks.v1";
 const APPLIED_KEY = "sage.appliedTools.v1";
 const MUTE_KEY = "aiva.muted.v1";
+const BADGE_KEY = "sage.badges.v1";
 
 type Mood = "idle" | "listening" | "thinking" | "speaking" | "error" | "stressed";
 
@@ -108,7 +133,7 @@ const QUICK = [
   { icon: Ticket, label: "Book accepted events", prompt: "Scan my emails for events I've accepted and propose calendar slots for any that are missing." },
   { icon: CheckSquare, label: "Check my to-dos", prompt: "Check in with me on my open to-dos — ask me which ones I've done." },
   { icon: CopyX, label: "Clean double bookings", prompt: "Check my calendar for double bookings over the next two weeks." },
-    { icon: CalendarDays, label: "My next 7 days", prompt: "Give me my schedule for the next 7 days." },
+  { icon: CalendarDays, label: "My next 7 days", prompt: "Give me my schedule for the next 7 days." },
   { icon: BookOpen, label: "Word of the day", prompt: "Give me today's word of the day." },
   {
     icon: CalendarPlus,
@@ -135,8 +160,13 @@ const TOOL_META: Record<string, { label: string; icon: typeof Mail }> = {
 
 function Index() {
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [badges, setBadges] = useState<Badge[]>([]);
+  const [offeredBadge, setOfferedBadge] = useState<Badge | null>(null);
+  const [showBadgesDialog, setShowBadgesDialog] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [newTask, setNewTask] = useState("");
+  const [newTaskDue, setNewTaskDue] = useState("");
+  const [newTaskTime, setNewTaskTime] = useState("");
   const [input, setInput] = useState("");
   const [errorText, setErrorText] = useState<string | null>(null);
   const tasksRef = useRef<Task[]>([]);
@@ -173,6 +203,8 @@ function Index() {
       if (m) setMessages(JSON.parse(m) as UIMessage[]);
       const t = localStorage.getItem(TASK_KEY);
       if (t) setTasks(JSON.parse(t) as Task[]);
+      const b = localStorage.getItem(BADGE_KEY);
+      if (b) setBadges(JSON.parse(b) as Badge[]);
       const a = localStorage.getItem(APPLIED_KEY);
       if (a) appliedRef.current = new Set(JSON.parse(a) as string[]);
       setMuted(localStorage.getItem(MUTE_KEY) === "1");
@@ -187,6 +219,33 @@ function Index() {
   useEffect(() => {
     if (loaded) localStorage.setItem(TASK_KEY, JSON.stringify(tasks));
   }, [tasks, loaded]);
+
+  useEffect(() => {
+    if (loaded) localStorage.setItem(BADGE_KEY, JSON.stringify(badges));
+  }, [badges, loaded]);
+
+  const weeklyStats = getWeeklyStats(tasks, clock);
+
+  // Offer badge when all 10+ tasks for the week are completed
+  useEffect(() => {
+    if (!loaded) return;
+    const stats = getWeeklyStats(tasks, clock);
+    if (stats.isComplete) {
+      const alreadyEarned = badges.some((b) => b.weekKey === stats.weekKey);
+      if (!alreadyEarned && offeredBadge?.weekKey !== stats.weekKey) {
+        setOfferedBadge(createBadgeForWeek(stats.weekKey, stats.total));
+      }
+    }
+  }, [tasks, loaded, badges, clock, offeredBadge]);
+
+  const claimBadge = () => {
+    if (!offeredBadge) return;
+    setBadges((prev) => {
+      if (prev.some((b) => b.weekKey === offeredBadge.weekKey)) return prev;
+      return [offeredBadge, ...prev];
+    });
+    setOfferedBadge(null);
+  };
 
   // Persist chat and apply task changes made by the assistant
   useEffect(() => {
@@ -378,9 +437,22 @@ function Index() {
     if (!newTask.trim()) return;
     setTasks((t) => [
       ...t,
-      { id: crypto.randomUUID(), title: newTask.trim(), done: false, createdAt: new Date().toISOString() },
+      {
+        id: crypto.randomUUID(),
+        title: newTask.trim(),
+        done: false,
+        due: newTaskDue.trim() || null,
+        time: newTaskTime.trim() || null,
+        createdAt: new Date().toISOString(),
+      },
     ]);
     setNewTask("");
+    setNewTaskDue("");
+    setNewTaskTime("");
+  };
+
+  const handleFillWeeklyTasks = () => {
+    setTasks((all) => fillWeeklyTasksToMinimum(all, clock));
   };
 
   const resetChat = () => {
@@ -410,6 +482,83 @@ function Index() {
 
   return (
     <div className="mx-auto flex h-dvh max-w-7xl flex-col gap-4 p-4 lg:flex-row lg:p-6">
+      {/* Badge Offer Modal */}
+      <Dialog open={!!offeredBadge} onOpenChange={(openModal) => !openModal && setOfferedBadge(null)}>
+        <DialogContent className="sm:max-w-md text-center">
+          <DialogHeader className="items-center text-center">
+            <div className="mx-auto mb-2 flex size-16 items-center justify-center rounded-full bg-yellow-500/10 text-yellow-500 ring-8 ring-yellow-500/5">
+              <Trophy className="size-8" />
+            </div>
+            <DialogTitle className="text-2xl font-bold">Weekly Badge Offered!</DialogTitle>
+            <DialogDescription className="text-muted-foreground text-center">
+              Congratulations! You completed all {offeredBadge?.taskCount} to-dos for the week of{" "}
+              {offeredBadge ? getWeekRangeLabel(offeredBadge.weekKey) : ""}.
+            </DialogDescription>
+          </DialogHeader>
+
+          {offeredBadge && (
+            <div className="my-3 rounded-xl border bg-card p-4 shadow-sm text-center">
+              <div className="text-4xl mb-1">{offeredBadge.icon}</div>
+              <h3 className="font-semibold text-lg">{offeredBadge.title}</h3>
+              <p className="text-xs text-muted-foreground mt-1">{offeredBadge.description}</p>
+            </div>
+          )}
+
+          <DialogFooter className="sm:justify-center gap-2">
+            <Button variant="outline" onClick={() => setOfferedBadge(null)}>
+              Later
+            </Button>
+            <Button onClick={claimBadge} className="bg-yellow-500 text-black hover:bg-yellow-600 font-semibold">
+              <Award className="size-4 mr-1.5" /> Claim Badge
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Badges Collection Dialog */}
+      <Dialog open={showBadgesDialog} onOpenChange={setShowBadgesDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl font-bold">
+              <Trophy className="size-5 text-yellow-500" /> Earned Badges ({badges.length})
+            </DialogTitle>
+            <DialogDescription>
+              Earn badges by completing all 10+ to-dos listed for a week.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="max-h-80 overflow-y-auto space-y-3 py-2">
+            {badges.length === 0 ? (
+              <div className="py-8 text-center text-sm text-muted-foreground">
+                <Trophy className="mx-auto size-10 text-muted/50 mb-2" />
+                No badges earned yet. Complete 10+ tasks in a week to earn your first badge!
+              </div>
+            ) : (
+              badges.map((b) => (
+                <div key={b.id} className="flex items-start gap-3 rounded-lg border p-3 bg-muted/40">
+                  <div className="text-3xl shrink-0">{b.icon}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-semibold text-sm">{b.title}</h4>
+                      <span className="text-[10px] text-muted-foreground">
+                        {new Date(b.earnedAt).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">{b.description}</p>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowBadgesDialog(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <main className="surface-panel flex min-h-0 flex-1 flex-col overflow-hidden">
         <header className="flex items-center justify-between border-b px-5 py-3">
           <div className="flex items-center gap-3">
@@ -557,18 +706,82 @@ function Index() {
       </main>
 
       <aside className="surface-panel flex max-h-[40vh] flex-col overflow-hidden lg:max-h-none lg:w-80">
-        <div className="border-b px-5 py-4">
-          <h2 className="text-lg font-semibold">To-dos</h2>
-          <p className="text-xs text-muted-foreground">
-            {open.length} open · {done.length} done
-          </p>
-        </div>
-        <form onSubmit={addManualTask} className="flex gap-2 px-4 pt-4">
-          <Input value={newTask} onChange={(e) => setNewTask(e.target.value)} placeholder="Add a task…" />
-          <Button type="submit" size="icon" aria-label="Add task">
-            <Plus className="size-4" />
+        <div className="border-b px-5 py-4 flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold flex items-center gap-2">
+              To-dos
+              {weeklyStats.isComplete && (
+                <UIBadge variant="secondary" className="bg-yellow-500/15 text-yellow-600 border-yellow-500/30 text-[10px]">
+                  Week Complete 🏆
+                </UIBadge>
+              )}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {open.length} open · {done.length} done
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowBadgesDialog(true)}
+            className="h-8 gap-1.5 text-xs"
+            title="View earned badges"
+          >
+            <Trophy className="size-3.5 text-yellow-500" />
+            {badges.length}
           </Button>
+        </div>
+
+        <div className="border-b px-4 py-3 bg-muted/30">
+          <div className="flex items-center justify-between text-xs mb-1.5">
+            <span className="font-medium">This Week ({weeklyStats.total} / {MIN_WEEKLY_TASKS} min)</span>
+            <span className="text-muted-foreground">{weeklyStats.completed}/{weeklyStats.total} done</span>
+          </div>
+          <Progress
+            value={weeklyStats.total > 0 ? (weeklyStats.completed / weeklyStats.total) * 100 : 0}
+            className="h-1.5 mb-1.5"
+          />
+
+          {!weeklyStats.hasMinimum10 && (
+            <div className="flex items-center justify-between gap-2 mt-2">
+              <span className="text-[11px] text-muted-foreground">Min 10 tasks needed for weekly badge</span>
+              <Button variant="secondary" size="sm" onClick={handleFillWeeklyTasks} className="h-7 text-[11px] px-2 gap-1 shrink-0">
+                <Sparkles className="size-3 text-primary" /> Auto-fill 10
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <form onSubmit={addManualTask} className="flex flex-col gap-2 px-4 pt-3 border-b pb-3">
+          <div className="flex gap-2">
+            <Input
+              value={newTask}
+              onChange={(e) => setNewTask(e.target.value)}
+              placeholder="Add a task…"
+              className="h-9 text-sm"
+            />
+            <Button type="submit" size="icon" className="h-9 w-9 shrink-0" aria-label="Add task">
+              <Plus className="size-4" />
+            </Button>
+          </div>
+          <div className="flex gap-2">
+            <Input
+              type="date"
+              value={newTaskDue}
+              onChange={(e) => setNewTaskDue(e.target.value)}
+              className="h-7 text-xs flex-1"
+              title="Due date (optional)"
+            />
+            <Input
+              type="time"
+              value={newTaskTime}
+              onChange={(e) => setNewTaskTime(e.target.value)}
+              className="h-7 text-xs flex-1"
+              title="Time (optional)"
+            />
+          </div>
         </form>
+
         <ul className="flex-1 space-y-1 overflow-y-auto p-4">
           {tasks.length === 0 && (
             <li className="py-6 text-center text-sm text-muted-foreground">
@@ -587,7 +800,19 @@ function Index() {
               />
               <div className="min-w-0 flex-1">
                 <p className={t.done ? "text-sm text-muted-foreground line-through" : "text-sm"}>{t.title}</p>
-                {t.due && <p className={`text-xs ${accountability.overdue.some((task) => task.id === t.id) ? "font-semibold text-destructive" : "text-muted-foreground"}`}>{accountability.overdue.some((task) => task.id === t.id) ? "Overdue" : "Due"} {t.due}</p>}
+                <div className="flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground mt-0.5">
+                  {t.due && (
+                    <span className={accountability.overdue.some((task) => task.id === t.id) ? "font-semibold text-destructive" : ""}>
+                      {accountability.overdue.some((task) => task.id === t.id) ? "Overdue" : "Due"} {t.due}
+                    </span>
+                  )}
+                  {t.time && (
+                    <span className="flex items-center gap-1">
+                      <Clock className="size-3 text-muted-foreground" />
+                      {t.time}
+                    </span>
+                  )}
+                </div>
               </div>
               <button
                 aria-label="Delete task"
