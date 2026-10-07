@@ -116,6 +116,12 @@ function plainForSpeech(md: string) {
     .slice(0, 1200);
 }
 
+function getTomorrowDateStr() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 type Recog = {
   lang: string;
   interimResults: boolean;
@@ -809,16 +815,34 @@ function Index() {
               {open.length} open · {done.length} done
             </p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowBadgesDialog(true)}
-            className="h-8 gap-1.5 text-xs font-medium"
-            title="View earned badges"
-          >
-            <Trophy className="size-3.5 text-yellow-500" />
-            {badges.length} Badges
-          </Button>
+          <div className="flex items-center gap-2">
+            {open.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setTasks((all) =>
+                    all.map((x) => (!x.done ? { ...x, due: getTomorrowDateStr() } : x))
+                  )
+                }
+                className="h-8 gap-1 text-xs font-medium"
+                title="Move all open to-dos to tomorrow"
+              >
+                <CalendarPlus className="size-3.5 text-primary" />
+                Move to tomorrow
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowBadgesDialog(true)}
+              className="h-8 gap-1.5 text-xs font-medium"
+              title="View earned badges"
+            >
+              <Trophy className="size-3.5 text-yellow-500" />
+              {badges.length} Badges
+            </Button>
+          </div>
         </div>
 
         <div className="border-b px-4 py-3 bg-muted/30">
@@ -920,6 +944,21 @@ function Index() {
                       <Clock className="size-3 text-muted-foreground" />
                       {t.time}
                     </span>
+                  )}
+                  {!t.done && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTasks((all) =>
+                          all.map((x) => (x.id === t.id ? { ...x, due: getTomorrowDateStr() } : x))
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium bg-secondary text-secondary-foreground hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"
+                      title="Move this task to tomorrow"
+                    >
+                      <CalendarPlus className="size-3" />
+                      Tomorrow
+                    </button>
                   )}
                   {t.done && t.completedOnTime === true && (
                     <UIBadge variant="secondary" className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-[10px]">
