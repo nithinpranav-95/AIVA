@@ -309,17 +309,10 @@ function Index() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Speak finished assistant replies
-  useEffect(() => {
-    if (!loaded || status !== "ready") return;
-    const last = messages[messages.length - 1];
-    if (!last || last.role !== "assistant" || spokenRef.current.has(last.id)) return;
-    spokenRef.current.add(last.id);
-    if (muted || typeof window === "undefined") return;
-    const text = plainForSpeech(
-      last.parts.map((p) => (p.type === "text" ? p.text : "")).join(" "),
-    );
-    if (!text) return;
+  // Speak any text aloud: ElevenLabs "Matilda" first, browser voice as fallback.
+  // Returns a cancel function.
+  const speakText = (text: string): (() => void) => {
+    if (!text || typeof window === "undefined") return () => {};
 
     const speakWithBrowserVoice = () => {
       if (!("speechSynthesis" in window)) return;
@@ -336,7 +329,6 @@ function Index() {
       window.speechSynthesis.speak(u);
     };
 
-    // Prefer the ElevenLabs "Matilda" voice; fall back to the browser voice
     let cancelled = false;
     (async () => {
       try {
@@ -371,6 +363,21 @@ function Index() {
     return () => {
       cancelled = true;
     };
+  };
+
+  // Speak finished assistant replies
+  useEffect(() => {
+    if (!loaded || status !== "ready") return;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== "assistant" || spokenRef.current.has(last.id)) return;
+    spokenRef.current.add(last.id);
+    if (muted || typeof window === "undefined") return;
+    const text = plainForSpeech(
+      last.parts.map((p) => (p.type === "text" ? p.text : "")).join(" "),
+    );
+    if (!text) return;
+    return speakText(text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, status, loaded, muted]);
 
   const toggleMute = () => {
