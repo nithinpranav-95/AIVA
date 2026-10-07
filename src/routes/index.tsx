@@ -68,6 +68,7 @@ import {
   getTaskAccountability,
   getWeekRangeLabel,
   getWeeklyStats,
+  logTaskToGoogleDocs,
   MIN_WEEKLY_TASKS,
   TASK_TOOL_NAMES,
   type Badge,
@@ -457,7 +458,7 @@ function Index() {
     thinking: "Thinking…",
     speaking: "Speaking…",
     error: "Something went wrong",
-    stressed: accountability.overdue.length ? "Stressed · overdue tasks" : "Stressed · unfinished tasks",
+    stressed: accountability.overdue.length ? `${accountability.overdue.length} overdue · AIVA is stressed` : "AIVA is stressed",
   }[mood];
 
   const send = (text: string) => {
@@ -634,10 +635,10 @@ function Index() {
           <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3 border-b border-destructive/30 bg-destructive/10 px-5 py-3">
             <TriangleAlert className="size-5 shrink-0 text-destructive" />
             <div className="min-w-0 flex-1 text-sm">
-              <p className="font-semibold text-destructive">{accountability.overdue.length ? `${accountability.overdue.length} overdue · AIVA is stressed` : `${accountability.unfinished.length} unfinished · AIVA is stressed`}</p>
-              <p className="break-words">{(accountability.overdue[0] ?? accountability.unfinished[0])?.title} — finished, or still pending?</p>
+              <p className="font-semibold text-destructive">{accountability.overdue.length} overdue task(s) past deadline · AIVA is stressed</p>
+              <p className="break-words">{accountability.overdue[0]?.title} — finished, or still pending?</p>
             </div>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => send("Check in on my unfinished tasks, starting with overdue ones. Ask whether I've finished each task, one at a time. If not, ask for a realistic next step or new due date.")}>Check in</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => send("Check in on my overdue tasks past their deadline. Ask whether I've finished each task, one at a time. If not, ask for a realistic next step or new due date.")}>Check in</Button>
           </div>
         )}
 
@@ -752,6 +753,21 @@ function Index() {
       </main>
 
       <aside className="surface-panel flex max-h-[40vh] flex-col overflow-hidden lg:max-h-none lg:w-80">
+        {/* Weather Card Widget with Large Temperature Number & Sun Picture */}
+        <div className="border-b p-4 bg-amber-500/5 flex items-center justify-between">
+          <div>
+            <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Weather Berlin</div>
+            <div className="flex items-baseline gap-2 mt-0.5">
+              <span className="text-4xl font-extrabold tracking-tight">22°C</span>
+              <span className="text-xs text-muted-foreground font-medium">Sunny & Warm</span>
+            </div>
+          </div>
+          <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-amber-500/10 text-amber-500">
+            <Sun className="size-9 text-amber-500 animate-pulse" />
+            <span className="text-[10px] font-bold mt-1">22°C Sun</span>
+          </div>
+        </div>
+
         {/* Screen Time Tracker Widget Card */}
         <div className="border-b p-4 bg-muted/20">
           <div className="flex items-center justify-between">
@@ -854,7 +870,30 @@ function Index() {
                 checked={t.done}
                 className="mt-0.5"
                 onCheckedChange={(v) =>
-                  setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, done: v === true } : x)))
+                  setTasks((all) =>
+                    all.map((x) => {
+                      if (x.id !== t.id) return x;
+                      const isDone = v === true;
+                      const nowDate = new Date();
+                      const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
+                      const timeStr = `${String(nowDate.getHours()).padStart(2, "0")}:${String(nowDate.getMinutes()).padStart(2, "0")}`;
+
+                      let completedAt = x.completedAt;
+                      let completedOnTime = x.completedOnTime;
+
+                      if (isDone && !x.done) {
+                        completedAt = nowDate.toISOString();
+                        const isLate = x.due && (x.due < todayStr || (x.due === todayStr && x.time && x.time < timeStr));
+                        completedOnTime = !isLate;
+                      }
+
+                      const updated = { ...x, done: isDone, completedAt, completedOnTime };
+                      if (isDone) {
+                        logTaskToGoogleDocs(updated).catch(console.error);
+                      }
+                      return updated;
+                    }),
+                  )
                 }
               />
               <div className="min-w-0 flex-1">
@@ -870,6 +909,16 @@ function Index() {
                       <Clock className="size-3 text-muted-foreground" />
                       {t.time}
                     </span>
+                  )}
+                  {t.done && t.completedOnTime === true && (
+                    <UIBadge variant="secondary" className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-[10px]">
+                      Completed on time ✓
+                    </UIBadge>
+                  )}
+                  {t.done && t.completedOnTime === false && (
+                    <UIBadge variant="secondary" className="bg-amber-500/15 text-amber-600 border-amber-500/30 text-[10px]">
+                      Completed late
+                    </UIBadge>
                   )}
                 </div>
               </div>

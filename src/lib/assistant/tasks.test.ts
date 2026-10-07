@@ -19,16 +19,18 @@ const task = (changes: Partial<Task> = {}): Task => ({
 const now = new Date(2026, 9, 6, 22, 28); // Oct 6, 2026 (Tuesday)
 
 describe("AIVA task accountability", () => {
-  test("unfinished tasks trigger meltdown even without a due date", () => {
-    assert.equal(getTaskAccountability([task()], now).meltdown, true);
+  test("unfinished task due in future does NOT trigger meltdown", () => {
+    assert.equal(getTaskAccountability([task({ due: "2026-10-10" })], now).meltdown, false);
   });
-  test("past due unfinished tasks are overdue", () => {
+  test("past due unfinished tasks trigger meltdown (stressed)", () => {
     assert.deepEqual(getTaskAccountability([task({ due: "2026-10-05" })], now).overdue.map(t => t.id), ["task-1"]);
+    assert.equal(getTaskAccountability([task({ due: "2026-10-05" })], now).meltdown, true);
   });
-  test("tasks due today are not overdue", () => {
+  test("tasks due today without time passed are not overdue and do NOT trigger meltdown", () => {
     assert.deepEqual(getTaskAccountability([task({ due: "2026-10-06" })], now).overdue, []);
+    assert.equal(getTaskAccountability([task({ due: "2026-10-06" })], now).meltdown, false);
   });
-  test("completing all tasks clears meltdown, including past due tasks", () => {
+  test("completing all tasks clears meltdown", () => {
     const result = getTaskAccountability([task({ done: true, due: "2026-10-05" })], now);
     assert.equal(result.meltdown, false);
     assert.deepEqual(result.overdue, []);
@@ -72,9 +74,10 @@ describe("Weekly tasks & Badges", () => {
     assert.ok(badge.title.length > 0);
   });
 
-  test("tasks can include time property", () => {
-    const timedTask = task({ time: "14:30" });
+  test("tasks can include time and completion status metadata", () => {
+    const timedTask = task({ time: "14:30", completedOnTime: true });
     assert.equal(timedTask.time, "14:30");
+    assert.equal(timedTask.completedOnTime, true);
   });
 });
 

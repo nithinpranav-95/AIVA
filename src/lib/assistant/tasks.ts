@@ -5,6 +5,8 @@ export type Task = {
   due?: string | null | undefined;
   time?: string | null | undefined;
   createdAt: string;
+  completedAt?: string | null | undefined;
+  completedOnTime?: boolean | null | undefined;
 };
 
 export type Badge = {
@@ -87,10 +89,76 @@ export function createBadgeForWeek(weekKey: string, taskCount: number): Badge {
   };
 }
 
-/** Due dates are calendar dates in the user's local time, not UTC timestamps. */
+/** 
+ * AIVA task accountability:
+ * AIVA is stressed (meltdown = true) ONLY if an unfinished task passes its deadline.
+ */
 export function getTaskAccountability(tasks: Task[], now = new Date()) {
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
   const unfinished = tasks.filter((task) => !task.done);
-  const overdue = unfinished.filter((task) => task.due && task.due < today);
-  return { unfinished, overdue, meltdown: unfinished.length > 0 };
+  const overdue = unfinished.filter((task) => {
+    if (!task.due) return false;
+    if (task.due < today) return true;
+    if (task.due === today && task.time && task.time < currentTime) return true;
+    return false;
+  });
+
+  // Meltdown triggers ONLY when there are overdue tasks past deadline
+  return { unfinished, overdue, meltdown: overdue.length > 0 };
+}
+
+export async function logTaskToGoogleDocs(task: Task) {
+  const spreadsheetId = process.env["GOOGLE_SPREADSHEET_ID"] || process.env["GOOGLE_SHEETS_API_KEY"];
+  const webhookUrl = process.env["GOOGLE_DOCS_WEBHOOK_URL"] || process.env["GOOGLE_SHEETS_WEBHOOK_URL"];
+  const apiKey = process.env["GOOGLE_SHEETS_API_KEY"] || process.env["LOVABLE_API_KEY"] || process.env["GROQ_API_KEY"];
+
+  const statusLabel = task.done
+    ? task.completedOnTime
+      ? "Completed on time"
+      : "Completed late"
+    : "Pending";
+
+  const record = {
+    date: task.due || task.createdAt.slice(0, 10),
+    time: task.time || "N/A",
+    title: task.title,
+    status: statusLabel,
+    completedAt: task.completedAt ? new Date(task.completedAt).toLocaleString() : "N/A",
+  };
+
+  if (webhookUrl) {
+    try {
+      await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(record),
+      });
+      return { success: true, method: "webhook" };
+    } catch (err) {
+      console.error("Docs/Sheets task webhook error:", err);
+    }
+  }
+
+  if (spreadsheetId && apiKey && !spreadsheetId.includes("apps.googleusercontent.com")) {
+    try {
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Tasks!A:E:append?valueInputOption=USER_ENTERED`;
+      await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          values: [[record.date, record.time, record.title, record.status, record.completedAt]],
+        }),
+      });
+      return { success: true, method: "google_api" };
+    } catch (err) {
+      console.error("Docs/Sheets API error:", err);
+    }
+  }
+
+  return { success: false, record };
 }

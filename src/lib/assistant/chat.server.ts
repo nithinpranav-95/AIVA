@@ -9,7 +9,7 @@ import {
 } from "@/lib/ai/run-id.server";
 import { createEvent, deleteEvent, listEvents, searchEmails, sendEmail } from "./google.server";
 import { getNews, getWeather, getWordOfDay } from "./info.server";
-import type { Task } from "./tasks";
+import { logTaskToGoogleDocs, type Task } from "./tasks";
 
 const MODEL = "openai/gpt-6-astra";
 const GATEWAY = "https://ai.gateway.lovable.dev/v1";
@@ -25,6 +25,8 @@ const bodySchema = z.object({
         due: z.string().nullable().optional(),
         time: z.string().nullable().optional(),
         createdAt: z.string(),
+        completedAt: z.string().nullable().optional(),
+        completedOnTime: z.boolean().nullable().optional(),
       }),
     )
     .default([]),
@@ -34,7 +36,11 @@ const bodySchema = z.object({
 });
 
 export async function handleChat(request: Request) {
-  const apiKey = process.env["LOVABLE_API_KEY"];
+  const envKey = process.env["LOVABLE_API_KEY"];
+  const apiKey = (envKey && !envKey.includes("your_"))
+    ? envKey
+    : (process.env["GROQ_API_KEY"] || process.env["GEMINI_API_KEY"] || envKey);
+
   if (!apiKey) return Response.json({ error: "AI is not configured" }, { status: 500 });
 
   let parsed: z.infer<typeof bodySchema>;
@@ -118,17 +124,40 @@ export async function handleChat(request: Request) {
       }),
       execute: async ({ id, done, title, due, time }) => {
         if (!tasks.some((t) => t.id === id)) throw new Error("Task not found");
-        tasks = tasks.map((t) =>
-          t.id === id
-            ? {
-                ...t,
-                done: done ?? t.done,
-                title: title ?? t.title,
-                due: due !== undefined ? due : t.due,
-                time: time !== undefined ? time : t.time,
-              }
-            : t,
-        );
+        const nowDate = new Date();
+        const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
+        const timeStr = `${String(nowDate.getHours()).padStart(2, "0")}:${String(nowDate.getMinutes()).padStart(2, "0")}`;
+
+        tasks = tasks.map((t) => {
+          if (t.id !== id) return t;
+          const nextDone = done ?? t.done;
+          const nextDue = due !== undefined ? due : t.due;
+          const nextTime = time !== undefined ? time : t.time;
+          let completedAt = t.completedAt;
+          let completedOnTime = t.completedOnTime;
+
+          if (nextDone && !t.done) {
+            completedAt = nowDate.toISOString();
+            const isLate = nextDue && (nextDue < todayStr || (nextDue === todayStr && nextTime && nextTime < timeStr));
+            completedOnTime = !isLate;
+          }
+
+          const updated = {
+            ...t,
+            done: nextDone,
+            title: title ?? t.title,
+            due: nextDue,
+            time: nextTime,
+            completedAt,
+            completedOnTime,
+          };
+
+          if (nextDone) {
+            logTaskToGoogleDocs(updated).catch(console.error);
+          }
+
+          return updated;
+        });
         return { tasks };
       },
     }),
@@ -184,10 +213,12 @@ Capabilities:
 - Double bookings: list the next 14 days, find overlapping or duplicate events (same title & time), present them, and delete only the ones the user approves.
 - Accepted & Email Events: search_emails ONCE with "newer_than:30d (subject:accepted OR \\"invitation\\" OR \\"you're going\\" OR \\"registration confirmed\\" OR confirmation OR booking OR reservation OR ticket OR meeting)" (maxResults 20). Keep events the user accepted/confirmed (e.g. "Accepted:", RSVP yes, booking confirmed). Then call list_calendar_events once covering their date range, and present a numbered list of the MISSING ones with title, date and time. Ask "Shall I book all, or which numbers?" and call book_calendar_slot when confirmed.
 - Weekly schedule: list the next 7 days and give a day-by-day agenda, flagging conflicts.
-- Weather: get_weather. News: get_news. Word of the day: get_word_of_the_day (explain meaning and an example).
+- Weather: get_weather. Always present temperature with a clear, large number (e.g. 24°C) and a sun / weather picture icon (☀️ / 🌤️ / ⛅) based on temperature and conditions.
+- News: get_news. Word of the day: get_word_of_the_day (explain meaning and an example).
 - Daily briefing: weather, word of the day, today's events, unread emails, top 5 headlines, open tasks.
 - Week summary: this week's events, recent emails (newer_than:7d) and tasks.
-- Tasks: manage with task tools. Current list: ${JSON.stringify(tasks)}. Tasks can include optional due dates (YYYY-MM-DD) and optional times (e.g. "14:30" or "09:00 AM"). Every week must have a minimum of 10 to-dos listed. When all 10+ to-dos for a week are completed, the user is offered a weekly completion badge!
+- Tasks & Google Docs/Sheets Logging: manage with task tools. Current list: ${JSON.stringify(tasks)}. Tasks include clear date and time. When tasks are marked done, record whether they were "Completed on time" (if completed on/before deadline) vs "Completed late", and log them with clear date and time.
+- AIVA Stressed State: AIVA is stressed ONLY if a task passes its deadline without completion (overdue). If tasks are unfinished but NOT past their deadline, AIVA stays calm and ready.
 - Active Screen Time: AIVA actively measures in-app session screen time. Tracked screen time today: ${parsed.screenTimeToday || "0s"}. If asked about screen time, state this tracked active duration and explain that browser security limits tracking to active session time within AIVA.
 - To-do check-ins: when asked, or at the end of a briefing, ask about open tasks one short question each ("Did you finish X?"), prioritising overdue ones. When the user says done, call update_task with done=true; if not, offer to set a new due date or time.
 
