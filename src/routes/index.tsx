@@ -127,6 +127,7 @@ type Recog = {
 
 const QUICK = [
   { icon: Sunrise, label: "Today's briefing", prompt: "Give me my daily briefing." },
+  { icon: Clock, label: "Screen time today", prompt: "How much screen time do I have today?" },
   { icon: Sun, label: "Weather", prompt: "What's the weather like?" },
   { icon: Newspaper, label: "Top news", prompt: "What are the top news headlines?" },
   { icon: Mail, label: "Unread emails", prompt: "Summarize my unread emails." },
@@ -309,10 +310,17 @@ function Index() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Speak any text aloud: ElevenLabs "Matilda" first, browser voice as fallback.
-  // Returns a cancel function.
-  const speakText = (text: string): (() => void) => {
-    if (!text || typeof window === "undefined") return () => {};
+  // Speak finished assistant replies
+  useEffect(() => {
+    if (!loaded || status !== "ready") return;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== "assistant" || spokenRef.current.has(last.id)) return;
+    spokenRef.current.add(last.id);
+    if (muted || typeof window === "undefined") return;
+    const text = plainForSpeech(
+      last.parts.map((p) => (p.type === "text" ? p.text : "")).join(" "),
+    );
+    if (!text) return;
 
     const speakWithBrowserVoice = () => {
       if (!("speechSynthesis" in window)) return;
@@ -329,6 +337,7 @@ function Index() {
       window.speechSynthesis.speak(u);
     };
 
+    // Prefer the ElevenLabs "Matilda" voice; fall back to the browser voice
     let cancelled = false;
     (async () => {
       try {
@@ -363,21 +372,6 @@ function Index() {
     return () => {
       cancelled = true;
     };
-  };
-
-  // Speak finished assistant replies
-  useEffect(() => {
-    if (!loaded || status !== "ready") return;
-    const last = messages[messages.length - 1];
-    if (!last || last.role !== "assistant" || spokenRef.current.has(last.id)) return;
-    spokenRef.current.add(last.id);
-    if (muted || typeof window === "undefined") return;
-    const text = plainForSpeech(
-      last.parts.map((p) => (p.type === "text" ? p.text : "")).join(" "),
-    );
-    if (!text) return;
-    return speakText(text);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, status, loaded, muted]);
 
   const toggleMute = () => {
@@ -487,7 +481,7 @@ function Index() {
     textareaRef.current?.focus();
   };
 
-  const [chatOpen, setChatOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(true);
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done);
   const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
@@ -495,15 +489,25 @@ function Index() {
 
   if (!chatOpen) {
     return (
-      <Button
-        variant="ghost"
-        type="button"
-        aria-label="Talk to AIVA"
-        onClick={() => setChatOpen(true)}
-        className="flex h-dvh w-full cursor-pointer items-center justify-center overflow-hidden rounded-none p-0 hover:bg-transparent"
-      >
-        <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} className="h-[90vmin] w-[90vmin]" />
-      </Button>
+      <div className="relative flex h-dvh w-full flex-col items-center justify-center overflow-hidden p-6 text-center">
+        <div className="absolute top-6 flex items-center gap-2 rounded-full border bg-background/80 px-4 py-2 text-sm shadow-sm backdrop-blur">
+          <Clock className="size-4 text-primary" />
+          <span className="font-medium">Active Screen Time Today:</span>
+          <UIBadge variant="secondary">{todayScreenTime}</UIBadge>
+        </div>
+
+        <Button
+          variant="ghost"
+          type="button"
+          aria-label="Talk to AIVA"
+          onClick={() => setChatOpen(true)}
+          className="flex h-[80vmin] w-[80vmin] cursor-pointer items-center justify-center p-0 hover:bg-transparent"
+        >
+          <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} className="h-full w-full" />
+        </Button>
+
+        <p className="mt-4 text-sm text-muted-foreground">Click mascot to open AIVA Dashboard & To-dos</p>
+      </div>
     );
   }
 
@@ -589,17 +593,20 @@ function Index() {
       <main className="surface-panel flex min-h-0 flex-1 flex-col overflow-hidden">
         <header className="flex items-center justify-between border-b px-5 py-3">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" className="size-14 p-0" type="button" aria-label="Back to AIVA" onClick={() => setChatOpen(false)}>
+            <Button variant="ghost" className="size-14 p-0" type="button" aria-label="Back to AIVA Mascot" onClick={() => setChatOpen(false)}>
               <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} className="size-14" />
             </Button>
             <div>
               <h1 className="text-xl font-semibold leading-tight">AIVA</h1>
               <p className="text-xs text-muted-foreground" aria-live="polite">
-                {moodLabel} · {today} · ⏱️ {todayScreenTime} active
+                {moodLabel} · {today}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
+            <UIBadge variant="secondary" className="hidden sm:flex items-center gap-1.5 py-1 px-3 text-xs bg-primary/10 text-primary border-primary/20 font-medium">
+              <Clock className="size-3.5 text-primary" /> Screen Time: {todayScreenTime}
+            </UIBadge>
             <Button variant="ghost" size="icon" onClick={toggleMute} aria-label={muted ? "Turn voice on" : "Mute voice"}>
               {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
             </Button>
@@ -733,7 +740,23 @@ function Index() {
       </main>
 
       <aside className="surface-panel flex max-h-[40vh] flex-col overflow-hidden lg:max-h-none lg:w-80">
-        <div className="border-b px-5 py-4 flex items-center justify-between">
+        {/* Screen Time Tracker Widget Card */}
+        <div className="border-b p-4 bg-muted/20">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Clock className="size-4 text-primary" />
+              Screen Time Today
+            </div>
+            <UIBadge variant="secondary" className="font-mono text-xs font-bold">
+              {todayScreenTime}
+            </UIBadge>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-1">
+            Active session time tracked in AIVA
+          </p>
+        </div>
+
+        <div className="border-b px-5 py-3.5 flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold flex items-center gap-2">
               To-dos
@@ -751,11 +774,11 @@ function Index() {
             variant="outline"
             size="sm"
             onClick={() => setShowBadgesDialog(true)}
-            className="h-8 gap-1.5 text-xs"
+            className="h-8 gap-1.5 text-xs font-medium"
             title="View earned badges"
           >
             <Trophy className="size-3.5 text-yellow-500" />
-            {badges.length}
+            {badges.length} Badges
           </Button>
         </div>
 
