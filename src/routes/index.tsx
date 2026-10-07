@@ -101,6 +101,7 @@ const APPLIED_KEY = "sage.appliedTools.v1";
 const MUTE_KEY = "aiva.muted.v1";
 const BADGE_KEY = "sage.badges.v1";
 const SCREENTIME_KEY = "aiva.screentime.v1";
+const CHAT_DATE_KEY = "aiva.chatDate.v1";
 
 type Mood = "idle" | "listening" | "thinking" | "speaking" | "error" | "stressed";
 
@@ -202,11 +203,23 @@ function Index() {
     onError: (e) => setErrorText(e.message || "Something went wrong."),
   });
 
-  // Load saved state after mount
+  // Load saved state after mount (chat history auto-resets on a new day)
   useEffect(() => {
     try {
-      const m = localStorage.getItem(MSG_KEY);
-      if (m) setMessages(JSON.parse(m) as UIMessage[]);
+      const todayStr = getTodayKey();
+      const lastChatDate = localStorage.getItem(CHAT_DATE_KEY);
+
+      if (lastChatDate && lastChatDate !== todayStr) {
+        // A new day has started: clear previous day's chat history
+        localStorage.removeItem(MSG_KEY);
+        localStorage.setItem(CHAT_DATE_KEY, todayStr);
+        setMessages([]);
+      } else {
+        localStorage.setItem(CHAT_DATE_KEY, todayStr);
+        const m = localStorage.getItem(MSG_KEY);
+        if (m) setMessages(JSON.parse(m) as UIMessage[]);
+      }
+
       const t = localStorage.getItem(TASK_KEY);
       if (t) setTasks(JSON.parse(t) as Task[]);
       const b = localStorage.getItem(BADGE_KEY);
@@ -216,7 +229,6 @@ function Index() {
       const a = localStorage.getItem(APPLIED_KEY);
       if (a) appliedRef.current = new Set(JSON.parse(a) as string[]);
       setMuted(localStorage.getItem(MUTE_KEY) === "1");
-      if (m) for (const x of JSON.parse(m) as UIMessage[]) spokenRef.current.add(x.id);
     } catch {
       /* ignore corrupt storage */
     }

@@ -59,12 +59,54 @@ export async function getNews(limit: number) {
   return items.slice(0, Math.min(Math.max(limit, 1), 15));
 }
 
+export async function appendWordToGoogleSheets(wotd: { word: string; date: string; details: string; link?: string }) {
+  const webhookUrl = process.env["GOOGLE_SHEETS_WEBHOOK_URL"];
+  const spreadsheetId = process.env["GOOGLE_SPREADSHEET_ID"];
+  const apiKey = process.env["GOOGLE_SHEETS_API_KEY"] || process.env["LOVABLE_API_KEY"];
+
+  if (webhookUrl) {
+    try {
+      await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(wotd),
+      });
+      return { success: true, method: "webhook" };
+    } catch (err) {
+      console.error("Google Sheets webhook error:", err);
+    }
+  }
+
+  if (spreadsheetId && apiKey) {
+    try {
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Sheet1!A:D:append?valueInputOption=USER_ENTERED`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          values: [[wotd.date, wotd.word, wotd.details.slice(0, 300), wotd.link || ""]],
+        }),
+      });
+      return { success: res.ok, method: "google_api" };
+    } catch (err) {
+      console.error("Google Sheets API error:", err);
+    }
+  }
+
+  return { success: false, reason: "No Google Sheets Webhook URL or Spreadsheet ID configured in .env" };
+}
+
 export async function getWordOfDay() {
   const items = await rss("https://www.merriam-webster.com/wotd/feed/rss2");
   const w = items[0];
   if (!w) throw new Error("No word of the day found");
 
-  // Enrich with the official Merriam-Webster dictionary API when a key is configured
+  let wotdResult = { word: w.title, details: w.description.slice(0, 1500), link: w.link, date: w.date };
+
+  // Enrich with official Merriam-Webster API when configured
   const mwKey = process.env["MERRIAM_WEBSTER_API_KEY"];
   if (mwKey) {
     try {
@@ -80,11 +122,9 @@ export async function getWordOfDay() {
         }[];
         const entry = data.find((e) => Array.isArray(e.shortdef) && e.shortdef.length > 0);
         if (entry) {
-          return {
+          wotdResult = {
             word: w.title,
-            partOfSpeech: entry.fl ?? "",
-            definitions: entry.shortdef ?? [],
-            details: w.description.slice(0, 1500),
+            details: (entry.shortdef ?? []).join("; ") + " — " + w.description.slice(0, 1000),
             link: w.link,
             date: w.date,
           };
@@ -94,5 +134,9 @@ export async function getWordOfDay() {
       console.error("Merriam-Webster lookup failed:", e);
     }
   }
-  return { word: w.title, details: w.description.slice(0, 1500), link: w.link, date: w.date };
+
+  // Auto-append Word of the Day to Google Sheets if configured
+  await appendWordToGoogleSheets(wotdResult).catch((err) => console.error("Google Sheets WOTD error:", err));
+
+  return wotdResult;
 }
