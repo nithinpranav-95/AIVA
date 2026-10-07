@@ -1,3 +1,4 @@
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { convertToModelMessages, isStepCount, streamText, tool, type UIMessage } from "ai";
 import { z } from "zod";
@@ -36,12 +37,13 @@ const bodySchema = z.object({
 });
 
 export async function handleChat(request: Request) {
-  const envKey = process.env["LOVABLE_API_KEY"];
-  const apiKey = (envKey && !envKey.includes("your_"))
-    ? envKey
-    : (process.env["GROQ_API_KEY"] || process.env["GEMINI_API_KEY"] || envKey);
+  const geminiApiKey = process.env["GEMINI_API_KEY"];
+  const groqApiKey = process.env["GROQ_API_KEY"];
+  const lovableApiKey = process.env["LOVABLE_API_KEY"];
 
-  if (!apiKey) return Response.json({ error: "AI is not configured" }, { status: 500 });
+  if (!geminiApiKey && !groqApiKey && (!lovableApiKey || lovableApiKey.includes("your_"))) {
+    return Response.json({ error: "AI is not configured. Please set GEMINI_API_KEY or GROQ_API_KEY in .env" }, { status: 500 });
+  }
 
   let parsed: z.infer<typeof bodySchema>;
   try {
@@ -225,44 +227,49 @@ Capabilities:
 Speed: be brief. Call independent tools in parallel in one step, avoid repeat searches, and keep answers under ~120 words unless a list is needed.
 Format answers in tidy markdown with short headings and bullets. Never invent emails, events or tasks. If a tool fails, say so plainly.`;
 
-  const runIdFetch = createLovableAiGatewayRunIdFetch(getLovableAiGatewayRunId(request));
-  const provider = createOpenAI({
-    baseURL: GATEWAY,
-    apiKey,
-    headers: { "Lovable-API-Key": apiKey, "X-Lovable-AIG-SDK": "vercel-ai-sdk" },
-    fetch: runIdFetch.fetch,
-  });
+  let targetModel: any;
+  let runIdFetch: any = null;
+
+  if (geminiApiKey && !geminiApiKey.includes("your_")) {
+    const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
+    targetModel = google("gemini-2.5-flash");
+  } else if (groqApiKey && !groqApiKey.includes("your_")) {
+    const groq = createOpenAI({
+      baseURL: "https://api.groq.com/openai/v1",
+      apiKey: groqApiKey,
+    });
+    targetModel = groq("llama-3.3-70b-versatile");
+  } else {
+    runIdFetch = createLovableAiGatewayRunIdFetch(getLovableAiGatewayRunId(request));
+    const provider = createOpenAI({
+      baseURL: GATEWAY,
+      apiKey: lovableApiKey || "",
+      headers: { "Lovable-API-Key": lovableApiKey || "", "X-Lovable-AIG-SDK": "vercel-ai-sdk" },
+      fetch: runIdFetch?.fetch,
+    });
+    targetModel = provider.responses(MODEL);
+  }
 
   const result = streamText({
-    model: provider.responses(MODEL),
+    model: targetModel,
     system,
     messages: await convertToModelMessages(messages),
     tools: allTools,
     stopWhen: isStepCount(12),
     abortSignal: request.signal,
-    providerOptions: {
-      openai: {
-        forceReasoning: true,
-        reasoningEffort: "low",
-        reasoningSummary: "auto",
-        store: false,
-        include: ["reasoning.encrypted_content"],
-      },
+  });
+
+  const response = result.toUIMessageStreamResponse({
+    originalMessages: messages,
+    sendReasoning: true,
+    onError: (err) => {
+      console.error("chat error", err);
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("402")) return "You're out of AI credits. Add credits in your workspace billing settings.";
+      if (msg.includes("429")) return "Too many requests right now — please try again in a moment.";
+      return msg;
     },
   });
 
-  return withLovableAiGatewayRunIdHeader(
-    result.toUIMessageStreamResponse({
-      originalMessages: messages,
-      sendReasoning: true,
-      onError: (err) => {
-        console.error("chat error", err);
-        const msg = err instanceof Error ? err.message : String(err);
-        if (msg.includes("402")) return "You're out of AI credits. Add credits in your workspace billing settings.";
-        if (msg.includes("429")) return "Too many requests right now — please try again in a moment.";
-        return msg;
-      },
-    }),
-    runIdFetch,
-  );
+  return runIdFetch ? withLovableAiGatewayRunIdHeader(response, runIdFetch) : response;
 }

@@ -130,20 +130,11 @@ type Recog = {
 const QUICK = [
   { icon: Sunrise, label: "Today's briefing", prompt: "Give me my daily briefing." },
   { icon: Clock, label: "Screen time today", prompt: "How much screen time do I have today?" },
-  { icon: Sun, label: "Weather", prompt: "What's the weather like?" },
   { icon: Newspaper, label: "Top news", prompt: "What are the top news headlines?" },
   { icon: Mail, label: "Unread emails", prompt: "Summarize my unread emails." },
   { icon: Ticket, label: "Book accepted events", prompt: "Scan my emails for events I've accepted and propose calendar slots for any that are missing." },
-  { icon: CheckSquare, label: "Check my to-dos", prompt: "Check in with me on my open to-dos — ask me which ones I've done." },
-  { icon: CopyX, label: "Clean double bookings", prompt: "Check my calendar for double bookings over the next two weeks." },
   { icon: CalendarDays, label: "My next 7 days", prompt: "Give me my schedule for the next 7 days." },
   { icon: BookOpen, label: "Word of the day", prompt: "Give me today's word of the day." },
-  {
-    icon: CalendarPlus,
-    label: "Find a free slot",
-    prompt: "Find me a free 30-minute slot tomorrow and help me book it.",
-  },
-  { icon: ListTodo, label: "What's on my list?", prompt: "What's on my to-do list?" },
 ];
 
 const TOOL_META: Record<string, { label: string; icon: typeof Mail }> = {
@@ -387,15 +378,24 @@ function Index() {
     };
   }, [messages, status, loaded, muted]);
 
+  const stopVoice = () => {
+    if (typeof window !== "undefined") {
+      window.speechSynthesis?.cancel();
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    setSpeaking(false);
+  };
+
   const toggleMute = () => {
     const next = !muted;
     setMuted(next);
     localStorage.setItem(MUTE_KEY, next ? "1" : "0");
     if (next) {
-      window.speechSynthesis?.cancel();
-      audioRef.current?.pause();
-      audioRef.current = null;
-      setSpeaking(false);
+      stopVoice();
     }
   };
 
@@ -620,7 +620,18 @@ function Index() {
             <UIBadge variant="secondary" className="hidden sm:flex items-center gap-1.5 py-1 px-3 text-xs bg-primary/10 text-primary border-primary/20 font-medium">
               <Clock className="size-3.5 text-primary" /> Screen Time: {todayScreenTime}
             </UIBadge>
-            <Button variant="ghost" size="icon" onClick={toggleMute} aria-label={muted ? "Turn voice on" : "Mute voice"}>
+            {speaking && (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={stopVoice}
+                className="h-8 gap-1.5 animate-pulse text-xs font-semibold"
+                aria-label="Stop agent voice"
+              >
+                <VolumeX className="size-3.5" /> Stop Voice
+              </Button>
+            )}
+            <Button variant="ghost" size="icon" onClick={toggleMute} aria-label={muted ? "Turn voice on" : "Mute voice"} title={muted ? "Unmute agent voice" : "Mute agent voice"}>
               {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
             </Button>
             {messages.length > 0 && (
@@ -812,7 +823,7 @@ function Index() {
 
         <div className="border-b px-4 py-3 bg-muted/30">
           <div className="flex items-center justify-between text-xs mb-1.5">
-            <span className="font-medium">This Week ({weeklyStats.total} / {MIN_WEEKLY_TASKS} min)</span>
+            <span className="font-medium">This Week ({weeklyStats.total} / {MIN_WEEKLY_TASKS})</span>
             <span className="text-muted-foreground">{weeklyStats.completed}/{weeklyStats.total} done</span>
           </div>
           <Progress
