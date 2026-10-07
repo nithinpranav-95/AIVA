@@ -65,6 +65,7 @@ import {
 import { AivaMascot } from "@/components/aiva-mascot";
 import {
   createBadgeForWeek,
+  formatTimeRemaining,
   getTaskAccountability,
   getWeekRangeLabel,
   getWeeklyStats,
@@ -166,8 +167,13 @@ function Index() {
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [newTask, setNewTask] = useState("");
+  const [newTaskDesc, setNewTaskDesc] = useState("");
   const [newTaskDue, setNewTaskDue] = useState("");
   const [newTaskTime, setNewTaskTime] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    type: "move" | "delete" | "batch_move";
+    task?: Task;
+  } | null>(null);
   const [input, setInput] = useState("");
   const [errorText, setErrorText] = useState<string | null>(null);
   const tasksRef = useRef<Task[]>([]);
@@ -483,6 +489,7 @@ function Index() {
       {
         id: crypto.randomUUID(),
         title: newTask.trim(),
+        description: newTaskDesc.trim() || null,
         done: false,
         due: newTaskDue.trim() || null,
         time: newTaskTime.trim() || null,
@@ -490,6 +497,7 @@ function Index() {
       },
     ]);
     setNewTask("");
+    setNewTaskDesc("");
     setNewTaskDue("");
     setNewTaskTime("");
   };
@@ -604,6 +612,62 @@ function Index() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowBadgesDialog(false)}>
               Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Task Action Confirmation Dialog */}
+      <Dialog open={!!pendingConfirm} onOpenChange={(openModal) => !openModal && setPendingConfirm(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {pendingConfirm?.type === "delete"
+                ? "Confirm Task Deletion"
+                : pendingConfirm?.type === "move"
+                ? "Confirm Move to Tomorrow"
+                : "Confirm Move All Open to Tomorrow"}
+            </DialogTitle>
+            <DialogDescription>
+              {pendingConfirm?.type === "delete"
+                ? `Are you sure you want to delete "${pendingConfirm.task?.title}"? This cannot be undone.`
+                : pendingConfirm?.type === "move"
+                ? `Are you sure you want to reschedule "${pendingConfirm.task?.title}" to tomorrow (${getTomorrowDateStr()})?`
+                : `Are you sure you want to move all open to-dos to tomorrow (${getTomorrowDateStr()})?`}
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="gap-2 sm:justify-end">
+            <Button variant="outline" onClick={() => setPendingConfirm(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant={pendingConfirm?.type === "delete" ? "destructive" : "default"}
+              onClick={() => {
+                if (!pendingConfirm) return;
+                const tomorrowStr = getTomorrowDateStr();
+
+                if (pendingConfirm.type === "delete" && pendingConfirm.task) {
+                  const targetId = pendingConfirm.task.id;
+                  setTasks((all) => all.filter((x) => x.id !== targetId));
+                } else if (pendingConfirm.type === "move" && pendingConfirm.task) {
+                  const targetId = pendingConfirm.task.id;
+                  setTasks((all) =>
+                    all.map((x) => (x.id === targetId ? { ...x, due: tomorrowStr, moved: true } : x))
+                  );
+                } else if (pendingConfirm.type === "batch_move") {
+                  setTasks((all) =>
+                    all.map((x) => (!x.done ? { ...x, due: tomorrowStr, moved: true } : x))
+                  );
+                }
+                setPendingConfirm(null);
+              }}
+            >
+              {pendingConfirm?.type === "delete"
+                ? "Delete Task"
+                : pendingConfirm?.type === "move"
+                ? "Move to Tomorrow"
+                : "Move All"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -820,11 +884,7 @@ function Index() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() =>
-                  setTasks((all) =>
-                    all.map((x) => (!x.done ? { ...x, due: getTomorrowDateStr() } : x))
-                  )
-                }
+                onClick={() => setPendingConfirm({ type: "batch_move" })}
                 className="h-8 gap-1 text-xs font-medium"
                 title="Move all open to-dos to tomorrow"
               >
@@ -867,13 +927,19 @@ function Index() {
             <Input
               value={newTask}
               onChange={(e) => setNewTask(e.target.value)}
-              placeholder="Add a task…"
+              placeholder="Add a task title…"
               className="h-9 text-sm"
             />
             <Button type="submit" size="icon" className="h-9 w-9 shrink-0" aria-label="Add task">
               <Plus className="size-4" />
             </Button>
           </div>
+          <Input
+            value={newTaskDesc}
+            onChange={(e) => setNewTaskDesc(e.target.value)}
+            placeholder="Add description (optional)…"
+            className="h-7 text-xs"
+          />
           <div className="flex gap-2">
             <Input
               type="date"
@@ -898,89 +964,92 @@ function Index() {
               Nothing yet. Add one here or ask AIVA.
             </li>
           )}
-          {[...open, ...done].map((t) => (
-            <li key={t.id} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-muted">
-              <Checkbox
-                aria-label={`Mark ${t.title} ${t.done ? "unfinished" : "done"}`}
-                checked={t.done}
-                className="mt-0.5"
-                onCheckedChange={(v) =>
-                  setTasks((all) =>
-                    all.map((x) => {
-                      if (x.id !== t.id) return x;
-                      const isDone = v === true;
-                      const nowDate = new Date();
-                      const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
-                      const timeStr = `${String(nowDate.getHours()).padStart(2, "0")}:${String(nowDate.getMinutes()).padStart(2, "0")}`;
+          {[...open, ...done].map((t) => {
+            const timeRemaining = formatTimeRemaining(t.due, t.time, clock);
+            const canMove = !t.done && !t.moved && (!t.due || t.due < getTomorrowDateStr());
 
-                      let completedAt = x.completedAt;
-                      let completedOnTime = x.completedOnTime;
+            return (
+              <li key={t.id} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-muted">
+                <Checkbox
+                  aria-label={`Mark ${t.title} ${t.done ? "unfinished" : "done"}`}
+                  checked={t.done}
+                  className="mt-0.5"
+                  onCheckedChange={(v) =>
+                    setTasks((all) =>
+                      all.map((x) => {
+                        if (x.id !== t.id) return x;
+                        const isDone = v === true;
+                        const nowDate = new Date();
+                        const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
+                        const timeStr = `${String(nowDate.getHours()).padStart(2, "0")}:${String(nowDate.getMinutes()).padStart(2, "0")}`;
 
-                      if (isDone && !x.done) {
-                        completedAt = nowDate.toISOString();
-                        const isLate = x.due && (x.due < todayStr || (x.due === todayStr && x.time && x.time < timeStr));
-                        completedOnTime = !isLate;
-                      }
+                        let completedAt = x.completedAt;
+                        let completedOnTime = x.completedOnTime;
 
-                      const updated = { ...x, done: isDone, completedAt, completedOnTime };
-                      if (isDone) {
-                        logTaskToGoogleDocs(updated).catch(console.error);
-                      }
-                      return updated;
-                    }),
-                  )
-                }
-              />
-              <div className="min-w-0 flex-1">
-                <p className={t.done ? "text-sm text-muted-foreground line-through" : "text-sm"}>{t.title}</p>
-                <div className="flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground mt-0.5">
-                  {t.due && (
-                    <span className={accountability.overdue.some((task) => task.id === t.id) ? "font-semibold text-destructive" : ""}>
-                      {accountability.overdue.some((task) => task.id === t.id) ? "Overdue" : "Due"} {t.due}
-                    </span>
+                        if (isDone && !x.done) {
+                          completedAt = nowDate.toISOString();
+                          const isLate = x.due && (x.due < todayStr || (x.due === todayStr && x.time && x.time < timeStr));
+                          completedOnTime = !isLate;
+                        }
+
+                        const updated = { ...x, done: isDone, completedAt, completedOnTime };
+                        if (isDone) {
+                          logTaskToGoogleDocs(updated).catch(console.error);
+                        }
+                        return updated;
+                      }),
+                    )
+                  }
+                />
+                <div className="min-w-0 flex-1">
+                  <p className={t.done ? "text-sm text-muted-foreground line-through" : "text-sm font-medium"}>{t.title}</p>
+                  {t.description && (
+                    <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap">{t.description}</p>
                   )}
-                  {t.time && (
-                    <span className="flex items-center gap-1">
-                      <Clock className="size-3 text-muted-foreground" />
-                      {t.time}
-                    </span>
-                  )}
-                  {!t.done && (
+                  <div className="flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground mt-0.5">
+                    {t.due && timeRemaining && (
+                      <span className={accountability.overdue.some((task) => task.id === t.id) ? "font-semibold text-destructive flex items-center gap-1" : "flex items-center gap-1 text-muted-foreground"}>
+                        <Clock className="size-3 shrink-0 text-muted-foreground" />
+                        {timeRemaining}
+                      </span>
+                    )}
+                    {t.done && t.completedOnTime === true && (
+                      <UIBadge variant="secondary" className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-[10px]">
+                        Completed on time ✓
+                      </UIBadge>
+                    )}
+                    {t.done && t.completedOnTime === false && (
+                      <UIBadge variant="secondary" className="bg-amber-500/15 text-amber-600 border-amber-500/30 text-[10px]">
+                        Completed late
+                      </UIBadge>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100 shrink-0">
+                  {canMove && (
                     <button
                       type="button"
-                      onClick={() =>
-                        setTasks((all) =>
-                          all.map((x) => (x.id === t.id ? { ...x, due: getTomorrowDateStr() } : x))
-                        )
-                      }
-                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium bg-secondary text-secondary-foreground hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"
-                      title="Move this task to tomorrow"
+                      aria-label="Move task to tomorrow"
+                      title="Move task to tomorrow"
+                      className="text-muted-foreground hover:text-primary p-1 rounded transition-colors cursor-pointer"
+                      onClick={() => setPendingConfirm({ type: "move", task: t })}
                     >
-                      <CalendarPlus className="size-3" />
-                      Tomorrow
+                      <CalendarPlus className="size-4" />
                     </button>
                   )}
-                  {t.done && t.completedOnTime === true && (
-                    <UIBadge variant="secondary" className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-[10px]">
-                      Completed on time ✓
-                    </UIBadge>
-                  )}
-                  {t.done && t.completedOnTime === false && (
-                    <UIBadge variant="secondary" className="bg-amber-500/15 text-amber-600 border-amber-500/30 text-[10px]">
-                      Completed late
-                    </UIBadge>
-                  )}
+                  <button
+                    type="button"
+                    aria-label="Delete task"
+                    title="Delete task"
+                    className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors cursor-pointer"
+                    onClick={() => setPendingConfirm({ type: "delete", task: t })}
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
                 </div>
-              </div>
-              <button
-                aria-label="Delete task"
-                className="text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-destructive"
-                onClick={() => setTasks((all) => all.filter((x) => x.id !== t.id))}
-              >
-                <Trash2 className="size-4" />
-              </button>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       </aside>
     </div>

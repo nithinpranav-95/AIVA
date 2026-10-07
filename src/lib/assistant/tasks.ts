@@ -1,13 +1,57 @@
 export type Task = {
   id: string;
   title: string;
+  description?: string | null | undefined;
   done: boolean;
   due?: string | null | undefined;
   time?: string | null | undefined;
+  moved?: boolean | null | undefined;
   createdAt: string;
   completedAt?: string | null | undefined;
   completedOnTime?: boolean | null | undefined;
 };
+
+export function formatTimeRemaining(due?: string | null, time?: string | null, now = new Date()): string | null {
+  if (!due) return null;
+
+  let target: Date;
+  if (time && /^\d{2}:\d{2}$/.test(time)) {
+    target = new Date(`${due}T${time}:00`);
+  } else {
+    target = new Date(`${due}T23:59:59`);
+  }
+
+  if (isNaN(target.getTime())) return null;
+
+  const diffMs = target.getTime() - now.getTime();
+
+  if (diffMs >= 0) {
+    const totalMins = Math.floor(diffMs / (1000 * 60));
+    const hours = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    if (hours >= 24) {
+      const days = Math.floor(hours / 24);
+      const remHours = hours % 24;
+      return `${days}d ${remHours}h remaining`;
+    }
+    if (hours > 0) {
+      return `${hours}h ${mins}m remaining`;
+    }
+    return `${mins}m remaining`;
+  } else {
+    const overdueMins = Math.floor(Math.abs(diffMs) / (1000 * 60));
+    const hours = Math.floor(overdueMins / 60);
+    const mins = overdueMins % 60;
+    if (hours >= 24) {
+      const days = Math.floor(hours / 24);
+      return `Overdue by ${days}d`;
+    }
+    if (hours > 0) {
+      return `Overdue by ${hours}h ${mins}m`;
+    }
+    return `Overdue by ${mins}m`;
+  }
+}
 
 export type Badge = {
   id: string;
@@ -123,7 +167,7 @@ export async function logTaskToGoogleDocs(task: Task) {
   const record = {
     date: task.due || task.createdAt.slice(0, 10),
     time: task.time || "N/A",
-    title: task.title,
+    title: task.description ? `${task.title} (${task.description})` : task.title,
     status: statusLabel,
     completedAt: task.completedAt ? new Date(task.completedAt).toLocaleString() : "N/A",
   };

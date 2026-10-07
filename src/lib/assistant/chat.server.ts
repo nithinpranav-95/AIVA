@@ -25,6 +25,8 @@ const bodySchema = z.object({
         done: z.boolean(),
         due: z.string().nullable().optional(),
         time: z.string().nullable().optional(),
+        description: z.string().nullable().optional(),
+        moved: z.boolean().nullable().optional(),
         createdAt: z.string(),
         completedAt: z.string().nullable().optional(),
         completedOnTime: z.boolean().nullable().optional(),
@@ -97,6 +99,7 @@ export async function handleChat(request: Request) {
         items: z.array(
           z.object({
             title: z.string(),
+            description: z.string().nullable().optional().describe("Optional detailed task description"),
             due: z.string().nullable().optional().describe("YYYY-MM-DD or null"),
             time: z.string().nullable().optional().describe("Time like '14:30' or '09:00 AM' or null"),
           }),
@@ -106,6 +109,7 @@ export async function handleChat(request: Request) {
         const added = items.map((i) => ({
           id: crypto.randomUUID(),
           title: i.title,
+          description: i.description ?? null,
           due: i.due ?? null,
           time: i.time ?? null,
           done: false,
@@ -116,15 +120,17 @@ export async function handleChat(request: Request) {
       },
     }),
     update_task: tool({
-      description: "Mark a task done/undone or rename it / change its due date or time. Use the task id from list_tasks.",
+      description: "Mark a task done/undone, rename it, update description, or change its due date or time. Use the task id from list_tasks.",
       inputSchema: z.object({
         id: z.string(),
         done: z.boolean().nullable().optional(),
         title: z.string().nullable().optional(),
+        description: z.string().nullable().optional(),
         due: z.string().nullable().optional(),
         time: z.string().nullable().optional(),
+        moved: z.boolean().nullable().optional(),
       }),
-      execute: async ({ id, done, title, due, time }) => {
+      execute: async ({ id, done, title, description, due, time, moved }) => {
         if (!tasks.some((t) => t.id === id)) throw new Error("Task not found");
         const nowDate = new Date();
         const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
@@ -148,8 +154,10 @@ export async function handleChat(request: Request) {
             ...t,
             done: nextDone,
             title: title ?? t.title,
+            description: description !== undefined ? description : t.description,
             due: nextDue,
             time: nextTime,
+            moved: moved !== undefined ? moved : t.moved,
             completedAt,
             completedOnTime,
           };
