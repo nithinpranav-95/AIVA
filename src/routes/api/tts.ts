@@ -34,8 +34,10 @@ export const Route = createFileRoute("/api/tts")({
         );
         if (!res.ok || !res.body) {
           const err = await res.text().catch(() => "");
-          console.error(`ElevenLabs TTS failed [${res.status}]: ${err}`);
-          return Response.json({ error: `Voice failed [${res.status}]` }, { status: 502 });
+          console.warn(`ElevenLabs TTS unavailable [${res.status}]: ${err}`);
+          // Tell the client to use the browser voice instead of failing the request.
+          const reason = err.includes("quota_exceeded") ? "quota_exceeded" : `status_${res.status}`;
+          return Response.json({ fallback: true, reason }, { status: 200 });
         }
         return new Response(res.body, {
           headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" },
