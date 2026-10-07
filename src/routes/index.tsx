@@ -264,6 +264,9 @@ function Index() {
           body: JSON.stringify({ text }),
         });
         if (!res.ok) throw new Error(`tts ${res.status}`);
+        if (!(res.headers.get("Content-Type") ?? "").includes("audio")) {
+          throw new Error("tts fallback");
+        }
         const blob = await res.blob();
         if (cancelled) return;
         const url = URL.createObjectURL(blob);
