@@ -254,7 +254,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
 
   if (geminiApiKey && !geminiApiKey.includes("your_")) {
     const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
-    targetModel = google("gemini-2.5-flash");
+    targetModel = google("gemini-3.8-flash");
   } else if (groqApiKey && !groqApiKey.includes("your_")) {
     const groq = createOpenAI({
       baseURL: "https://api.groq.com/openai/v1",

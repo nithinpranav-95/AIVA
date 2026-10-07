@@ -720,9 +720,6 @@ function Index() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <UIBadge variant="secondary" className="hidden sm:flex items-center gap-1.5 py-1 px-3 text-xs bg-primary/10 text-primary border-primary/20 font-medium">
-              <Clock className="size-3.5 text-primary" /> Screen Time: {todayScreenTime}
-            </UIBadge>
             {speaking && (
               <Button
                 variant="destructive"
@@ -907,20 +904,59 @@ function Index() {
           </div>
         </div>
 
-        {/* Screen Time Tracker Widget Card */}
-        <div className="border-b p-4 bg-muted/20">
-          <div className="flex items-center justify-between">
+        {/* Articulation Practice & Merriam-Webster Word Card Widget (Above To-Dos) */}
+        <div className="border-b p-4 bg-primary/5">
+          <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
-              <Clock className="size-4 text-primary" />
-              Screen Time Today
+              <BookOpen className="size-4 text-primary" />
+              Articulation Practice
             </div>
-            <UIBadge variant="secondary" className="font-mono text-xs font-bold">
-              {todayScreenTime}
-            </UIBadge>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-[11px] font-medium hover:text-primary"
+              onClick={() => send("Give me a word from the Merriam-Webster API for articulation practice, explain its definition and nuances, and tell me to take 1 minute of research before I give my 1 minute articulation speech.")}
+            >
+              Fetch Word
+            </Button>
           </div>
-          <p className="text-[11px] text-muted-foreground mt-1">
-            Active session time tracked in AIVA
-          </p>
+
+          {currentWord ? (
+            <div className="rounded-lg border bg-card p-3 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-base text-primary">{currentWord}</span>
+                <UIBadge variant="secondary" className="text-[10px] bg-primary/10 text-primary border-primary/20">Merriam-Webster</UIBadge>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                1-minute research articulation exercise
+              </p>
+              <div className="mt-3 flex gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => start1MinResearch(currentWord)}
+                  className="h-8 flex-1 text-xs font-semibold"
+                >
+                  <Clock className="size-3.5 mr-1" />
+                  {researchTimer !== null ? `${researchTimer}s Research` : "Start 1-Min Research"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-dashed p-3 text-center bg-background/50">
+              <p className="text-xs text-muted-foreground mb-2">
+                Get a word from Merriam-Webster API, research it for 1 minute, and give your articulation speech whenever you want.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 w-full text-xs font-semibold"
+                onClick={() => send("Give me a word from the Merriam-Webster API for articulation practice, explain its definition and nuances, and tell me to take 1 minute of research before I give my 1 minute articulation speech.")}
+              >
+                <BookOpen className="size-3.5 mr-1 text-primary" />
+                Get Merriam-Webster Word
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="border-b px-5 py-3.5 flex items-center justify-between">
