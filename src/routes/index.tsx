@@ -149,6 +149,7 @@ function Index() {
   const [clock, setClock] = useState(() => new Date());
   const recogRef = useRef<Recog | null>(null);
   const spokenRef = useRef<Set<string>>(new Set());
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const { messages, sendMessage, status, stop, setMessages } = useChat({
     transport: new DefaultChatTransport({
@@ -232,22 +233,59 @@ function Index() {
     const last = messages[messages.length - 1];
     if (!last || last.role !== "assistant" || spokenRef.current.has(last.id)) return;
     spokenRef.current.add(last.id);
-    if (muted || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (muted || typeof window === "undefined") return;
     const text = plainForSpeech(
       last.parts.map((p) => (p.type === "text" ? p.text : "")).join(" "),
     );
     if (!text) return;
-    const u = new SpeechSynthesisUtterance(text);
-    const voices = window.speechSynthesis.getVoices();
-    const v =
-      voices.find((x) => /female|samantha|zira|google uk english female|aria|jenny/i.test(x.name)) ??
-      voices.find((x) => x.lang.startsWith("en"));
-    if (v) u.voice = v;
-    u.onstart = () => setSpeaking(true);
-    u.onend = () => setSpeaking(false);
-    u.onerror = () => setSpeaking(false);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
+
+    const speakWithBrowserVoice = () => {
+      if (!("speechSynthesis" in window)) return;
+      const u = new SpeechSynthesisUtterance(text);
+      const voices = window.speechSynthesis.getVoices();
+      const v =
+        voices.find((x) => /female|samantha|zira|google uk english female|aria|jenny/i.test(x.name)) ??
+        voices.find((x) => x.lang.startsWith("en"));
+      if (v) u.voice = v;
+      u.onstart = () => setSpeaking(true);
+      u.onend = () => setSpeaking(false);
+      u.onerror = () => setSpeaking(false);
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    };
+
+    // Prefer the ElevenLabs "Matilda" voice; fall back to the browser voice
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+        if (!res.ok) throw new Error(`tts ${res.status}`);
+        const blob = await res.blob();
+        if (cancelled) return;
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audioRef.current = audio;
+        audio.onplay = () => setSpeaking(true);
+        audio.onended = () => {
+          setSpeaking(false);
+          URL.revokeObjectURL(url);
+        };
+        audio.onerror = () => {
+          setSpeaking(false);
+          URL.revokeObjectURL(url);
+        };
+        await audio.play();
+      } catch {
+        if (!cancelled) speakWithBrowserVoice();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [messages, status, loaded, muted]);
 
   const toggleMute = () => {
@@ -256,6 +294,8 @@ function Index() {
     localStorage.setItem(MUTE_KEY, next ? "1" : "0");
     if (next) {
       window.speechSynthesis?.cancel();
+      audioRef.current?.pause();
+      audioRef.current = null;
       setSpeaking(false);
     }
   };
