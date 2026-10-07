@@ -149,6 +149,7 @@ function Index() {
   const [clock, setClock] = useState(() => new Date());
   const recogRef = useRef<Recog | null>(null);
   const spokenRef = useRef<Set<string>>(new Set());
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const { messages, sendMessage, status, stop, setMessages } = useChat({
     transport: new DefaultChatTransport({
@@ -293,6 +294,8 @@ function Index() {
     localStorage.setItem(MUTE_KEY, next ? "1" : "0");
     if (next) {
       window.speechSynthesis?.cancel();
+      audioRef.current?.pause();
+      audioRef.current = null;
       setSpeaking(false);
     }
   };
