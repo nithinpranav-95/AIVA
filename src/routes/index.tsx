@@ -17,7 +17,6 @@ import {
   Plus,
   RotateCcw,
   Send,
-  Sparkles,
   Sun,
   Sunrise,
   Ticket,
@@ -66,7 +65,6 @@ import {
 import { AivaMascot } from "@/components/aiva-mascot";
 import {
   createBadgeForWeek,
-  fillWeeklyTasksToMinimum,
   getTaskAccountability,
   getWeekRangeLabel,
   getWeeklyStats,
@@ -75,6 +73,7 @@ import {
   type Badge,
   type Task,
 } from "@/lib/assistant/tasks";
+import { formatScreenTime, getTodayKey, type ScreenTimeData } from "@/lib/assistant/screentime";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -101,6 +100,7 @@ const TASK_KEY = "sage.tasks.v1";
 const APPLIED_KEY = "sage.appliedTools.v1";
 const MUTE_KEY = "aiva.muted.v1";
 const BADGE_KEY = "sage.badges.v1";
+const SCREENTIME_KEY = "aiva.screentime.v1";
 
 type Mood = "idle" | "listening" | "thinking" | "speaking" | "error" | "stressed";
 
@@ -161,6 +161,7 @@ const TOOL_META: Record<string, { label: string; icon: typeof Mail }> = {
 function Index() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [badges, setBadges] = useState<Badge[]>([]);
+  const [screenTime, setScreenTime] = useState<ScreenTimeData>({});
   const [offeredBadge, setOfferedBadge] = useState<Badge | null>(null);
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -170,9 +171,12 @@ function Index() {
   const [input, setInput] = useState("");
   const [errorText, setErrorText] = useState<string | null>(null);
   const tasksRef = useRef<Task[]>([]);
+  const screenTimeRef = useRef<ScreenTimeData>({});
   const appliedRef = useRef<Set<string>>(new Set());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   tasksRef.current = tasks;
+  screenTimeRef.current = screenTime;
+
   const [muted, setMuted] = useState(false);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -190,6 +194,7 @@ function Index() {
           tasks: tasksRef.current,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           now: new Date().toISOString(),
+          screenTimeToday: formatScreenTime(screenTimeRef.current[getTodayKey()] || 0),
         },
       }),
     }),
@@ -205,6 +210,8 @@ function Index() {
       if (t) setTasks(JSON.parse(t) as Task[]);
       const b = localStorage.getItem(BADGE_KEY);
       if (b) setBadges(JSON.parse(b) as Badge[]);
+      const st = localStorage.getItem(SCREENTIME_KEY);
+      if (st) setScreenTime(JSON.parse(st) as ScreenTimeData);
       const a = localStorage.getItem(APPLIED_KEY);
       if (a) appliedRef.current = new Set(JSON.parse(a) as string[]);
       setMuted(localStorage.getItem(MUTE_KEY) === "1");
@@ -223,6 +230,22 @@ function Index() {
   useEffect(() => {
     if (loaded) localStorage.setItem(BADGE_KEY, JSON.stringify(badges));
   }, [badges, loaded]);
+
+  // Track active in-app screen time
+  useEffect(() => {
+    if (!loaded) return;
+    const interval = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible" && document.hasFocus()) {
+        const todayKey = getTodayKey();
+        setScreenTime((prev) => {
+          const updated = { ...prev, [todayKey]: (prev[todayKey] || 0) + 1 };
+          localStorage.setItem(SCREENTIME_KEY, JSON.stringify(updated));
+          return updated;
+        });
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [loaded]);
 
   const weeklyStats = getWeeklyStats(tasks, clock);
 
@@ -451,10 +474,6 @@ function Index() {
     setNewTaskTime("");
   };
 
-  const handleFillWeeklyTasks = () => {
-    setTasks((all) => fillWeeklyTasksToMinimum(all, clock));
-  };
-
   const resetChat = () => {
     setMessages([]);
     localStorage.removeItem(MSG_KEY);
@@ -465,6 +484,7 @@ function Index() {
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done);
   const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const todayScreenTime = formatScreenTime(screenTime[getTodayKey()] || 0);
 
   if (!chatOpen) {
     return (
@@ -568,7 +588,7 @@ function Index() {
             <div>
               <h1 className="text-xl font-semibold leading-tight">AIVA</h1>
               <p className="text-xs text-muted-foreground" aria-live="polite">
-                {moodLabel} · {today}
+                {moodLabel} · {today} · ⏱️ {todayScreenTime} active
               </p>
             </div>
           </div>
@@ -743,11 +763,8 @@ function Index() {
           />
 
           {!weeklyStats.hasMinimum10 && (
-            <div className="flex items-center justify-between gap-2 mt-2">
-              <span className="text-[11px] text-muted-foreground">Min 10 tasks needed for weekly badge</span>
-              <Button variant="secondary" size="sm" onClick={handleFillWeeklyTasks} className="h-7 text-[11px] px-2 gap-1 shrink-0">
-                <Sparkles className="size-3 text-primary" /> Auto-fill 10
-              </Button>
+            <div className="mt-1">
+              <span className="text-[11px] text-muted-foreground">Minimum 10 tasks required for weekly badge</span>
             </div>
           )}
         </div>

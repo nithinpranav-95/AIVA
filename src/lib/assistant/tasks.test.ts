@@ -4,10 +4,10 @@ import {
   getTaskAccountability,
   getWeekKey,
   getWeeklyStats,
-  fillWeeklyTasksToMinimum,
   createBadgeForWeek,
   type Task,
 } from "./tasks";
+import { formatScreenTime, getTodayKey } from "./screentime";
 
 const task = (changes: Partial<Task> = {}): Task => ({
   id: "task-1",
@@ -65,13 +65,6 @@ describe("Weekly tasks & Badges", () => {
     assert.equal(stats.isComplete, true);
   });
 
-  test("fillWeeklyTasksToMinimum adds tasks until at least 10 exist for the week", () => {
-    const existing = [task({ id: "t-1", title: "Custom task", due: "2026-10-06" })];
-    const filled = fillWeeklyTasksToMinimum(existing, now);
-    const stats = getWeeklyStats(filled, now);
-    assert.equal(stats.total >= 10, true);
-  });
-
   test("createBadgeForWeek creates a valid badge object", () => {
     const badge = createBadgeForWeek("2026-10-05", 10);
     assert.equal(badge.weekKey, "2026-10-05");
@@ -82,5 +75,17 @@ describe("Weekly tasks & Badges", () => {
   test("tasks can include time property", () => {
     const timedTask = task({ time: "14:30" });
     assert.equal(timedTask.time, "14:30");
+  });
+});
+
+describe("Screen Time Tracking", () => {
+  test("getTodayKey formats date to YYYY-MM-DD", () => {
+    assert.equal(getTodayKey(now), "2026-10-06");
+  });
+
+  test("formatScreenTime formats seconds into human readable duration", () => {
+    assert.equal(formatScreenTime(45), "45s");
+    assert.equal(formatScreenTime(150), "2m");
+    assert.equal(formatScreenTime(3720), "1h 2m");
   });
 });

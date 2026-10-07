@@ -30,6 +30,7 @@ const bodySchema = z.object({
     .default([]),
   timeZone: z.string().default("UTC"),
   now: z.string().optional(),
+  screenTimeToday: z.string().optional(),
 });
 
 export async function handleChat(request: Request) {
@@ -187,7 +188,8 @@ Capabilities:
 - Daily briefing: weather, word of the day, today's events, unread emails, top 5 headlines, open tasks.
 - Week summary: this week's events, recent emails (newer_than:7d) and tasks.
 - Tasks: manage with task tools. Current list: ${JSON.stringify(tasks)}. Tasks can include optional due dates (YYYY-MM-DD) and optional times (e.g. "14:30" or "09:00 AM"). Every week must have a minimum of 10 to-dos listed. When all 10+ to-dos for a week are completed, the user is offered a weekly completion badge!
-- To-do check-ins: when asked, or at the end of a briefing, ask about open tasks one short question each ("Did you finish X?"), prioritising overdue ones. When the user says done, call update_task with done=true; if not, offer to set a new due date or time.
+- Active Screen Time: AIVA actively measures in-app session screen time. Tracked screen time today: ${parsed.screenTimeToday || "0s"}. If asked about screen time, state this tracked active duration and explain that browser security limits tracking to active session time within AIVA.
+- To-do check-ins: when asked, or at the end of a briefing, ask about open tasks one short question each ("Did you finish X?"), prioritising overdue ones. When the user says done, call update_task with done=true; if not, offer to set a new due date or time.`;
 
 Speed: be brief. Call independent tools in parallel in one step, avoid repeat searches, and keep answers under ~120 words unless a list is needed.
 Format answers in tidy markdown with short headings and bullets. Never invent emails, events or tasks. If a tool fails, say so plainly.`;
