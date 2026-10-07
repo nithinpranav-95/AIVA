@@ -9,7 +9,7 @@ import {
   withLovableAiGatewayRunIdHeader,
 } from "@/lib/ai/run-id.server";
 import { createEvent, deleteEvent, listEvents, searchEmails, sendEmail } from "./google.server";
-import { getNews, getWeather, getWordOfDay } from "./info.server";
+import { getNews, getWeather, getWordOfDay, logArticulationPractice } from "./info.server";
 import { logTaskToGoogleDocs, type Task } from "./tasks";
 
 const MODEL = "openai/gpt-6-astra";
@@ -210,6 +210,18 @@ export async function handleChat(request: Request) {
       inputSchema: z.object({}),
       execute: async () => getWordOfDay(),
     }),
+    save_articulation_practice: tool({
+      description: "Save a word research articulation practice session to a separate document file (Articulation_Practice.doc).",
+      inputSchema: z.object({
+        word: z.string(),
+        speechText: z.string().describe("The user's spoken or written speech about the word after 1 minute of research"),
+        definition: z.string().optional().describe("Definition or nuances of the word"),
+        feedback: z.string().optional().describe("Feedback on the user's articulation and usage"),
+      }),
+      execute: async ({ word, speechText, definition, feedback }) => {
+        return logArticulationPractice({ word, speechText, definition, feedback });
+      },
+    }),
   };
 
   const system = `You are AIVA, the user's warm, concise personal assistant. Replies may be read aloud, so keep them short and natural.
@@ -232,6 +244,7 @@ Capabilities:
 - Active Screen Time: AIVA actively measures in-app session screen time. Tracked screen time today: ${parsed.screenTimeToday || "0s"}. If asked about screen time, state this tracked active duration and explain that browser security limits tracking to active session time within AIVA.
 - To-do check-ins: when asked, or at the end of a briefing, ask about open tasks one short question each ("Did you finish X?"), prioritising overdue ones. When the user says done, call update_task with done=true; if not, offer to set a new due date or time.
 - Moving tasks to tomorrow: when asked to move, postpone, or push to-dos/tasks to tomorrow, calculate tomorrow's date in YYYY-MM-DD format based on current time (${now}) and call update_task for each target task with due set to tomorrow's date.
+- 1-Minute Research & Articulation Practice: when giving a word or conducting articulation practice, give the word, definition, and example, and say: "Take 1 minute to research this word and organize your thoughts. After 1 minute, speak or type your speech about this word to practice your articulation." When the user responds with their speech after research, provide encouraging feedback and call save_articulation_practice to store their speech and session into the separate document file Articulation_Practice.doc.
 
 Speed: be brief. Call independent tools in parallel in one step, avoid repeat searches, and keep answers under ~120 words unless a list is needed.
 Format answers in tidy markdown with short headings and bullets. Never invent emails, events or tasks. If a tool fails, say so plainly.`;

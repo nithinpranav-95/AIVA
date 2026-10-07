@@ -140,3 +140,80 @@ export async function getWordOfDay() {
 
   return wotdResult;
 }
+
+export type ArticulationEntry = {
+  word: string;
+  speechText: string;
+  definition?: string;
+  feedback?: string;
+};
+
+export async function logArticulationPractice(data: ArticulationEntry) {
+  const fs = await import("fs");
+  const path = await import("path");
+
+  const now = new Date();
+  const dateStr = now.toISOString().replace("T", " ").slice(0, 19);
+
+  const entryText = `
+==================================================
+ARTICULATION PRACTICE SESSION
+Date & Time: ${dateStr}
+Word: ${data.word}
+Definition: ${data.definition || "N/A"}
+Speech / Articulation Response:
+${data.speechText}
+
+Assistant Feedback / Notes:
+${data.feedback || "Saved successfully."}
+==================================================
+`;
+
+  const filePath = path.join(process.cwd(), "Articulation_Practice.doc");
+  try {
+    fs.appendFileSync(filePath, entryText, "utf8");
+  } catch (err) {
+    console.error("Failed to append to Articulation_Practice.doc:", err);
+  }
+
+  const webhookUrl = process.env["GOOGLE_SHEETS_WEBHOOK_URL"] || process.env["GOOGLE_DOCS_WEBHOOK_URL"];
+  const spreadsheetId = process.env["GOOGLE_SPREADSHEET_ID"] || process.env["GOOGLE_SHEETS_API_KEY"];
+  const apiKey = process.env["GOOGLE_SHEETS_API_KEY"] || process.env["LOVABLE_API_KEY"];
+
+  if (webhookUrl) {
+    try {
+      await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "articulation_practice", date: dateStr, ...data }),
+      });
+    } catch (e) {
+      console.error("Webhook error logging articulation practice:", e);
+    }
+  }
+
+  if (spreadsheetId && apiKey && !spreadsheetId.includes("apps.googleusercontent.com")) {
+    try {
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Articulation!A:E:append?valueInputOption=USER_ENTERED`;
+      await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          values: [[dateStr, data.word, data.definition || "", data.speechText, data.feedback || ""]],
+        }),
+      });
+    } catch (e) {
+      console.error("Google Sheets API error logging articulation practice:", e);
+    }
+  }
+
+  return {
+    success: true,
+    file: "Articulation_Practice.doc",
+    path: filePath,
+    savedAt: dateStr,
+  };
+}

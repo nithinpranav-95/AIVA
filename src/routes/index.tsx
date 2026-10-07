@@ -141,7 +141,8 @@ const QUICK = [
   { icon: Mail, label: "Unread emails", prompt: "Summarize my unread emails." },
   { icon: Ticket, label: "Book accepted events", prompt: "Scan my emails for events I've accepted and propose calendar slots for any that are missing." },
   { icon: CalendarDays, label: "My next 7 days", prompt: "Give me my schedule for the next 7 days." },
-  { icon: BookOpen, label: "Word of the day", prompt: "Give me today's word of the day." },
+  { icon: BookOpen, label: "Word of the day", prompt: "Give me today's word of the day with definition and an example. Tell me to take 1 minute to research it before I speak about it for articulation practice." },
+  { icon: Mic, label: "Articulation practice", prompt: "Give me a rich vocabulary word for articulation practice. Explain its definition and nuances, and tell me to take 1 minute to research it before I speak about it." },
 ];
 
 const TOOL_META: Record<string, { label: string; icon: typeof Mail }> = {
@@ -182,6 +183,10 @@ function Index() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   tasksRef.current = tasks;
   screenTimeRef.current = screenTime;
+
+  const [researchTimer, setResearchTimer] = useState<number | null>(null);
+  const [researchActive, setResearchActive] = useState(false);
+  const [currentWord, setCurrentWord] = useState<string | null>(null);
 
   const [muted, setMuted] = useState(false);
   const [listening, setListening] = useState(false);
@@ -287,7 +292,25 @@ function Index() {
     setOfferedBadge(null);
   };
 
-  // Persist chat and apply task changes made by the assistant
+  const start1MinResearch = (word?: string) => {
+    if (word) setCurrentWord(word);
+    setResearchTimer(60);
+    setResearchActive(true);
+  };
+
+  useEffect(() => {
+    if (!researchActive || researchTimer === null) return;
+    if (researchTimer <= 0) {
+      setResearchActive(false);
+      return;
+    }
+    const interval = window.setInterval(() => {
+      setResearchTimer((prev) => (prev !== null && prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [researchActive, researchTimer]);
+
+  // Persist chat and apply task changes / research timers made by the assistant
   useEffect(() => {
     if (!loaded) return;
     let latest: Task[] | null = null;
@@ -295,7 +318,7 @@ function Index() {
       if (msg.role !== "assistant") continue;
       for (const part of msg.parts) {
         if (!part.type.startsWith("tool-")) continue;
-        const p = part as ToolPart & { toolCallId: string; output?: { tasks?: Task[] } };
+        const p = part as ToolPart & { toolCallId: string; output?: { tasks?: Task[]; word?: string } };
         const name = part.type.slice(5);
         if (
           (TASK_TOOL_NAMES as readonly string[]).includes(name) &&
@@ -305,6 +328,16 @@ function Index() {
         ) {
           appliedRef.current.add(p.toolCallId);
           if (name !== "list_tasks") latest = p.output.tasks;
+        }
+        if (
+          name === "get_word_of_the_day" &&
+          p.state === "output-available" &&
+          !appliedRef.current.has(p.toolCallId)
+        ) {
+          appliedRef.current.add(p.toolCallId);
+          if (p.output?.word) {
+            start1MinResearch(p.output.word);
+          }
         }
       }
     }
@@ -720,6 +753,31 @@ function Index() {
               <p className="break-words">{accountability.overdue[0]?.title} — finished, or still pending?</p>
             </div>
             <Button variant="outline" size="sm" disabled={busy} onClick={() => send("Check in on my overdue tasks past their deadline. Ask whether I've finished each task, one at a time. If not, ask for a realistic next step or new due date.")}>Check in</Button>
+          </div>
+        )}
+
+        {researchTimer !== null && (
+          <div role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/30 bg-primary/10 px-5 py-3">
+            <div className="flex items-center gap-2 text-sm">
+              <Clock className="size-4 text-primary animate-pulse" />
+              <span className="font-semibold text-primary">1-Minute Word Research:</span>
+              <span className="font-mono text-lg font-extrabold text-primary">{researchTimer}s</span>
+              {currentWord && <UIBadge variant="secondary" className="font-semibold bg-background">{currentWord}</UIBadge>}
+            </div>
+            <div className="flex items-center gap-2">
+              {researchTimer > 0 ? (
+                <Button size="sm" onClick={() => { setResearchTimer(0); setResearchActive(false); if (!listening) toggleMic(); }} className="h-8 text-xs font-semibold">
+                  Ready to Speak Now
+                </Button>
+              ) : (
+                <UIBadge variant="secondary" className="bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-xs font-bold animate-bounce">
+                  Time's Up! Speak Your Articulation Response
+                </UIBadge>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => { setResearchTimer(null); setResearchActive(false); }} className="h-8 text-xs">
+                Dismiss
+              </Button>
+            </div>
           </div>
         )}
 
