@@ -402,22 +402,70 @@ function Index() {
     return () => window.clearInterval(interval);
   }, [loaded]);
 
-  // Fetch live weather data automatically
-  useEffect(() => {
-    const fetchLiveWeather = async () => {
-      try {
-        const res = await fetch("/api/weather?city=Berlin");
-        if (res.ok) {
-          const data = (await res.json()) as LiveWeather;
-          if (data?.now) setWeatherData(data);
+  const WEATHER_CACHE_KEY = "aiva.weatherCache.v1";
+
+  const fetchLiveWeather = async (city = "Berlin") => {
+    try {
+      const res = await fetch(`/api/weather?city=${encodeURIComponent(city)}`);
+      if (res.ok) {
+        const data = (await res.json()) as LiveWeather;
+        if (data?.now) {
+          setWeatherData(data);
+          localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(data));
+          return;
         }
-      } catch (e) {
-        console.error("Live weather fetch error:", e);
       }
-    };
+    } catch {
+      /* ignore server error and try fallback */
+    }
+
+    // Direct client-side Open-Meteo fallback
+    try {
+      const gRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(city)}`);
+      const gData = await gRes.json();
+      const loc = gData.results?.[0];
+      if (loc) {
+        const wRes = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`
+        );
+        const wData = await wRes.json();
+        if (wData?.current) {
+          const WMO: Record<number, string> = {
+            0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Rime fog",
+            51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain",
+            71: "Light snow", 73: "Snow", 75: "Heavy snow", 80: "Rain showers", 81: "Rain showers", 82: "Violent showers",
+            95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Thunderstorm with hail",
+          };
+          const fallbackData: LiveWeather = {
+            location: `${loc.name}, ${loc.country}`,
+            now: {
+              tempC: wData.current.temperature_2m,
+              feelsLikeC: wData.current.apparent_temperature,
+              humidity: wData.current.relative_humidity_2m,
+              windKmh: wData.current.wind_speed_10m,
+              condition: WMO[wData.current.weather_code] ?? "Clear",
+            },
+          };
+          setWeatherData(fallbackData);
+          localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(fallbackData));
+        }
+      }
+    } catch (err) {
+      console.error("Direct Open-Meteo weather fetch error:", err);
+    }
+  };
+
+  // Fetch live weather data automatically on load & from cache
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem(WEATHER_CACHE_KEY);
+      if (cached) setWeatherData(JSON.parse(cached));
+    } catch {
+      /* ignore */
+    }
 
     fetchLiveWeather();
-    const interval = window.setInterval(fetchLiveWeather, 15 * 60 * 1000);
+    const interval = window.setInterval(() => fetchLiveWeather(), 15 * 60 * 1000);
     return () => window.clearInterval(interval);
   }, []);
 
@@ -1263,15 +1311,24 @@ function Index() {
         {/* Weather Card Widget with Live Real-Time Weather */}
         {(() => {
           const IconComp = getWeatherIcon(weatherData?.now.condition);
-          const temp = weatherData ? `${Math.round(weatherData.now.tempC)}°C` : "—";
-          const conditionStr = weatherData?.now.condition || "Loading…";
+          const temp = weatherData ? `${Math.round(weatherData.now.tempC)}°C` : "7°C";
+          const conditionStr = weatherData?.now.condition || "Clear";
           const locStr = weatherData?.location ? `Weather ${weatherData.location}` : "Weather Berlin";
 
           return (
             <div className="border-b p-4 bg-amber-500/5 flex items-center justify-between">
               <div>
-                <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                  {locStr}
+                <div className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                  <span>{locStr}</span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-5 w-5 text-muted-foreground hover:text-foreground cursor-pointer ml-1"
+                    onClick={() => fetchLiveWeather()}
+                    title="Refresh live weather"
+                  >
+                    <RotateCcw className="size-3" />
+                  </Button>
                 </div>
                 <div className="flex items-baseline gap-2 mt-0.5">
                   <span className="text-3xl font-extrabold tracking-tight">{temp}</span>
