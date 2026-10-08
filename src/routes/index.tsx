@@ -296,7 +296,7 @@ function Index() {
       if (st) setScreenTime(JSON.parse(st) as ScreenTimeData);
       const a = localStorage.getItem(APPLIED_KEY);
       if (a) appliedRef.current = new Set(JSON.parse(a) as string[]);
-      setMuted(localStorage.getItem(MUTE_KEY) === "1");
+      setMuted(localStorage.getItem(MUTE_KEY) !== "0");
     } catch {
       /* ignore corrupt storage */
     }
@@ -463,17 +463,22 @@ function Index() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Speak finished assistant replies
-  useEffect(() => {
-    if (!loaded || status !== "ready") return;
-    const last = messages[messages.length - 1];
-    if (!last || last.role !== "assistant" || spokenRef.current.has(last.id)) return;
-    spokenRef.current.add(last.id);
-    if (muted || typeof window === "undefined") return;
-    const text = plainForSpeech(
-      last.parts.map((p) => (p.type === "text" ? p.text : "")).join(" "),
-    );
-    if (!text) return;
+  const stopVoice = () => {
+    if (typeof window !== "undefined") {
+      window.speechSynthesis?.cancel();
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    setSpeaking(false);
+  };
+
+  const speakText = (rawText: string) => {
+    stopVoice();
+    const text = plainForSpeech(rawText);
+    if (!text || typeof window === "undefined") return;
 
     const speakWithBrowserVoice = () => {
       if (!("speechSynthesis" in window)) return;
@@ -490,7 +495,6 @@ function Index() {
       window.speechSynthesis.speak(u);
     };
 
-    // Prefer the ElevenLabs "Matilda" voice; fall back to the browser voice
     let cancelled = false;
     (async () => {
       try {
@@ -522,22 +526,17 @@ function Index() {
         if (!cancelled) speakWithBrowserVoice();
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [messages, status, loaded, muted]);
-
-  const stopVoice = () => {
-    if (typeof window !== "undefined") {
-      window.speechSynthesis?.cancel();
-    }
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      audioRef.current = null;
-    }
-    setSpeaking(false);
   };
+
+  // Speak finished assistant replies only when auto-voice is unmuted
+  useEffect(() => {
+    if (!loaded || status !== "ready" || muted) return;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== "assistant" || spokenRef.current.has(last.id)) return;
+    spokenRef.current.add(last.id);
+    const text = last.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ");
+    if (text) speakText(text);
+  }, [messages, status, loaded, muted]);
 
   const toggleMute = () => {
     const next = !muted;
@@ -1101,7 +1100,20 @@ function Index() {
                         return m.role === "user" ? (
                           <p key={i} className="whitespace-pre-wrap">{part.text}</p>
                         ) : (
-                          <MessageResponse key={i}>{part.text}</MessageResponse>
+                          <div key={i} className="space-y-1">
+                            <MessageResponse>{part.text}</MessageResponse>
+                            <div className="flex items-center gap-1.5 pt-0.5">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 px-2 text-[11px] text-muted-foreground hover:text-primary hover:bg-primary/10 gap-1 rounded-full cursor-pointer"
+                                onClick={() => speakText(part.text)}
+                                title="Click to listen to this response"
+                              >
+                                <Volume2 className="size-3" /> Listen
+                              </Button>
+                            </div>
+                          </div>
                         );
                       }
                       if (part.type.startsWith("tool-")) {
