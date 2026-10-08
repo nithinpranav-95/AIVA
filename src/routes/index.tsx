@@ -297,6 +297,19 @@ function Index() {
       const a = localStorage.getItem(APPLIED_KEY);
       if (a) appliedRef.current = new Set(JSON.parse(a) as string[]);
       setMuted(localStorage.getItem(MUTE_KEY) !== "0");
+
+      // Fetch cloud synced tasks and daily to-dos from server
+      fetch("/api/tasks")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.tasks) && data.tasks.length > 0) {
+            setTasks(data.tasks);
+          }
+          if (data && Array.isArray(data.reminders) && data.reminders.length > 0) {
+            setReminders(data.reminders);
+          }
+        })
+        .catch(() => {});
     } catch {
       /* ignore corrupt storage */
     }
@@ -304,17 +317,21 @@ function Index() {
     textareaRef.current?.focus();
   }, [setMessages]);
 
+  // Sync tasks and daily to-dos across browsers via cloud endpoint and localStorage
   useEffect(() => {
-    if (loaded) localStorage.setItem(TASK_KEY, JSON.stringify(tasks));
-  }, [tasks, loaded]);
+    if (!loaded) return;
+    localStorage.setItem(TASK_KEY, JSON.stringify(tasks));
+    localStorage.setItem(REMINDER_KEY, JSON.stringify(reminders));
+    fetch("/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tasks, reminders }),
+    }).catch(() => {});
+  }, [tasks, reminders, loaded]);
 
   useEffect(() => {
     if (loaded) localStorage.setItem(BADGE_KEY, JSON.stringify(badges));
   }, [badges, loaded]);
-
-  useEffect(() => {
-    if (loaded) localStorage.setItem(REMINDER_KEY, JSON.stringify(reminders));
-  }, [reminders, loaded]);
 
   useEffect(() => {
     if (loaded && currentWord) {
