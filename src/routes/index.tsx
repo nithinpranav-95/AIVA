@@ -1284,14 +1284,28 @@ function Index() {
               <BookOpen className="size-4 text-primary" />
               Articulation Practice
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-[11px] font-medium hover:text-primary cursor-pointer"
-              onClick={fetchWordDirectly}
-            >
-              Fetch Word
-            </Button>
+            <div className="flex items-center gap-1">
+              {wordLog.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-[11px] font-medium hover:text-primary cursor-pointer"
+                  onClick={downloadWordLog}
+                  title="Download your word journal"
+                >
+                  <Download className="size-3.5 mr-1" />
+                  Journal ({wordLog.length})
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-[11px] font-medium hover:text-primary cursor-pointer"
+                onClick={fetchWordDirectly}
+              >
+                Fetch Word
+              </Button>
+            </div>
           </div>
 
           {currentWord ? (
