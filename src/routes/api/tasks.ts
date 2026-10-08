@@ -6,7 +6,7 @@ export const Route = createFileRoute("/api/tasks")({
     handlers: {
       GET: async () => {
         try {
-          const store = getSyncedStore();
+          const store = await getSyncedStore();
           return Response.json(store);
         } catch (error) {
           console.error("GET /api/tasks error:", error);
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/api/tasks")({
       POST: async ({ request }) => {
         try {
           const body = (await request.json()) as { tasks?: any[]; reminders?: any[] };
-          const store = saveSyncedStore(body);
+          const store = await saveSyncedStore(body);
           return Response.json(store);
         } catch (error) {
           console.error("POST /api/tasks error:", error);

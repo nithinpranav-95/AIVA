@@ -302,11 +302,26 @@ function Index() {
       fetch("/api/tasks")
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data && Array.isArray(data.tasks) && data.tasks.length > 0) {
-            setTasks(data.tasks);
+          if (!data) return;
+          if (Array.isArray(data.tasks) && data.tasks.length > 0) {
+            setTasks((localTasks) => {
+              const map = new Map<string, Task>();
+              for (const t of data.tasks) map.set(t.id, t);
+              for (const t of localTasks) {
+                if (!map.has(t.id)) map.set(t.id, t);
+              }
+              return Array.from(map.values());
+            });
           }
-          if (data && Array.isArray(data.reminders) && data.reminders.length > 0) {
-            setReminders(data.reminders);
+          if (Array.isArray(data.reminders) && data.reminders.length > 0) {
+            setReminders((localReminders) => {
+              const map = new Map<string, DailyReminder>();
+              for (const r of data.reminders) map.set(r.id, r);
+              for (const r of localReminders) {
+                if (!map.has(r.id)) map.set(r.id, r);
+              }
+              return Array.from(map.values());
+            });
           }
         })
         .catch(() => {});
