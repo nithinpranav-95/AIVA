@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import {
   Award,
+  Bell,
   BookOpen,
   CalendarDays,
   CalendarPlus,
@@ -23,6 +24,7 @@ import {
   Trash2,
   TriangleAlert,
   Trophy,
+  User,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -62,6 +64,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { AivaMascot } from "@/components/aiva-mascot";
 import {
   createBadgeForWeek,
@@ -76,6 +86,7 @@ import {
   type Task,
 } from "@/lib/assistant/tasks";
 import { formatScreenTime, getTodayKey, type ScreenTimeData } from "@/lib/assistant/screentime";
+import { DailyReminder, formatReminderRange } from "@/lib/assistant/reminders";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -104,6 +115,7 @@ const MUTE_KEY = "aiva.muted.v1";
 const BADGE_KEY = "sage.badges.v1";
 const SCREENTIME_KEY = "aiva.screentime.v1";
 const CHAT_DATE_KEY = "aiva.chatDate.v1";
+const REMINDER_KEY = "aiva.reminders.v1";
 
 type Mood = "idle" | "listening" | "thinking" | "speaking" | "error" | "stressed";
 
@@ -163,9 +175,14 @@ const TOOL_META: Record<string, { label: string; icon: typeof Mail }> = {
 function Index() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [badges, setBadges] = useState<Badge[]>([]);
+  const [reminders, setReminders] = useState<DailyReminder[]>([]);
   const [screenTime, setScreenTime] = useState<ScreenTimeData>({});
   const [offeredBadge, setOfferedBadge] = useState<Badge | null>(null);
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
+  const [showRemindersDialog, setShowRemindersDialog] = useState(false);
+  const [newReminderTitle, setNewReminderTitle] = useState("");
+  const [newReminderStart, setNewReminderStart] = useState("09:00");
+  const [newReminderEnd, setNewReminderEnd] = useState("17:00");
   const [loaded, setLoaded] = useState(false);
   const [newTask, setNewTask] = useState("");
   const [newTaskDesc, setNewTaskDesc] = useState("");
@@ -178,10 +195,12 @@ function Index() {
   const [input, setInput] = useState("");
   const [errorText, setErrorText] = useState<string | null>(null);
   const tasksRef = useRef<Task[]>([]);
+  const remindersRef = useRef<DailyReminder[]>([]);
   const screenTimeRef = useRef<ScreenTimeData>({});
   const appliedRef = useRef<Set<string>>(new Set());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   tasksRef.current = tasks;
+  remindersRef.current = reminders;
   screenTimeRef.current = screenTime;
 
   const [researchTimer, setResearchTimer] = useState<number | null>(null);
@@ -203,6 +222,7 @@ function Index() {
         body: {
           messages: msgs,
           tasks: tasksRef.current,
+          reminders: remindersRef.current,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           now: new Date().toISOString(),
           screenTimeToday: formatScreenTime(screenTimeRef.current[getTodayKey()] || 0),
@@ -233,6 +253,8 @@ function Index() {
       if (t) setTasks(JSON.parse(t) as Task[]);
       const b = localStorage.getItem(BADGE_KEY);
       if (b) setBadges(JSON.parse(b) as Badge[]);
+      const r = localStorage.getItem(REMINDER_KEY);
+      if (r) setReminders(JSON.parse(r) as DailyReminder[]);
       const st = localStorage.getItem(SCREENTIME_KEY);
       if (st) setScreenTime(JSON.parse(st) as ScreenTimeData);
       const a = localStorage.getItem(APPLIED_KEY);
@@ -252,6 +274,10 @@ function Index() {
   useEffect(() => {
     if (loaded) localStorage.setItem(BADGE_KEY, JSON.stringify(badges));
   }, [badges, loaded]);
+
+  useEffect(() => {
+    if (loaded) localStorage.setItem(REMINDER_KEY, JSON.stringify(reminders));
+  }, [reminders, loaded]);
 
   // Track active in-app screen time
   useEffect(() => {
@@ -535,6 +561,35 @@ function Index() {
     setNewTaskTime("");
   };
 
+  const addDailyReminder = (e: FormEvent) => {
+    e.preventDefault();
+    if (!newReminderTitle.trim()) return;
+    setReminders((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        title: newReminderTitle.trim(),
+        startTime: newReminderStart || "09:00",
+        endTime: newReminderEnd || "17:00",
+        enabled: true,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    setNewReminderTitle("");
+    setNewReminderStart("09:00");
+    setNewReminderEnd("17:00");
+  };
+
+  const toggleReminderEnabled = (id: string) => {
+    setReminders((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r))
+    );
+  };
+
+  const deleteReminder = (id: string) => {
+    setReminders((prev) => prev.filter((r) => r.id !== id));
+  };
+
   const resetChat = () => {
     setMessages([]);
     localStorage.removeItem(MSG_KEY);
@@ -650,6 +705,98 @@ function Index() {
         </DialogContent>
       </Dialog>
 
+      {/* Daily Reminders Dialog */}
+      <Dialog open={showRemindersDialog} onOpenChange={setShowRemindersDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl font-bold">
+              <Bell className="size-5 text-primary" /> Daily Reminders
+            </DialogTitle>
+            <DialogDescription>
+              Add daily reminders with start and end times for AIVA to track.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={addDailyReminder} className="space-y-3 rounded-lg border p-3 bg-muted/30">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground block mb-1">Reminder Title</label>
+              <Input
+                placeholder="e.g. Morning Workout, Work Hours, Evening Study"
+                value={newReminderTitle}
+                onChange={(e) => setNewReminderTitle(e.target.value)}
+                className="h-8 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Start Time</label>
+                <Input
+                  type="time"
+                  value={newReminderStart}
+                  onChange={(e) => setNewReminderStart(e.target.value)}
+                  className="h-8 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">End Time</label>
+                <Input
+                  type="time"
+                  value={newReminderEnd}
+                  onChange={(e) => setNewReminderEnd(e.target.value)}
+                  className="h-8 text-sm"
+                />
+              </div>
+            </div>
+            <Button type="submit" size="sm" disabled={!newReminderTitle.trim()} className="w-full h-8 text-xs font-semibold gap-1">
+              <Plus className="size-3.5" /> Add Daily Reminder
+            </Button>
+          </form>
+
+          <div className="max-h-60 overflow-y-auto space-y-2 py-1">
+            {reminders.length === 0 ? (
+              <p className="py-6 text-center text-xs text-muted-foreground">
+                No daily reminders configured yet. Add one above!
+              </p>
+            ) : (
+              reminders.map((r) => (
+                <div key={r.id} className="flex items-center justify-between rounded-md border p-2.5 bg-card">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <Checkbox
+                      checked={r.enabled}
+                      onCheckedChange={() => toggleReminderEnabled(r.id)}
+                      aria-label={`Toggle ${r.title}`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className={`text-sm font-medium leading-tight ${!r.enabled ? "line-through text-muted-foreground" : ""}`}>
+                        {r.title}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatReminderRange(r.startTime, r.endTime)}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 text-muted-foreground hover:text-destructive shrink-0"
+                    onClick={() => deleteReminder(r.id)}
+                    aria-label={`Delete ${r.title}`}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowRemindersDialog(false)}>
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Task Action Confirmation Dialog */}
       <Dialog open={!!pendingConfirm} onOpenChange={(openModal) => !openModal && setPendingConfirm(null)}>
         <DialogContent className="sm:max-w-md">
@@ -734,11 +881,31 @@ function Index() {
             <Button variant="ghost" size="icon" onClick={toggleMute} aria-label={muted ? "Turn voice on" : "Mute voice"} title={muted ? "Unmute agent voice" : "Mute agent voice"}>
               {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
             </Button>
-            {messages.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={resetChat}>
-                <RotateCcw className="size-4" /> Clear history
-              </Button>
-            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Profile & Reminders menu" title="Profile & Reminders">
+                  <User className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel>Profile & Settings</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => setShowRemindersDialog(true)} className="cursor-pointer">
+                  <Bell className="size-4 mr-2 text-primary" /> Daily Reminders ({reminders.filter((r) => r.enabled).length})
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setShowBadgesDialog(true)} className="cursor-pointer">
+                  <Trophy className="size-4 mr-2 text-yellow-500" /> Earned Badges ({badges.length})
+                </DropdownMenuItem>
+                {messages.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={resetChat} className="cursor-pointer text-destructive focus:text-destructive">
+                      <RotateCcw className="size-4 mr-2" /> Clear history
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 
