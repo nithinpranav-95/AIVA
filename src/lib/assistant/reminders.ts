@@ -1,14 +1,16 @@
 export type DailyReminder = {
   id: string;
   title: string;
-  startTime: string; // "HH:MM" 24hr format e.g. "09:00"
-  endTime: string;   // "HH:MM" 24hr format e.g. "17:00"
+  startDate?: string | null; // "YYYY-MM-DD"
+  endDate?: string | null;   // "YYYY-MM-DD"
+  startTime?: string | null; // "HH:MM" 24hr format
+  endTime?: string | null;   // "HH:MM" 24hr format
   enabled: boolean;
   createdAt: string;
 };
 
-export function formatTime12h(timeStr: string): string {
-  if (!timeStr || !timeStr.includes(":")) return timeStr;
+export function formatTime12h(timeStr?: string | null): string {
+  if (!timeStr || !timeStr.includes(":")) return timeStr || "";
   const [hStr, mStr] = timeStr.split(":");
   let h = parseInt(hStr || "0", 10);
   const m = mStr || "00";
@@ -18,6 +20,26 @@ export function formatTime12h(timeStr: string): string {
   return `${h}:${m} ${ampm}`;
 }
 
-export function formatReminderRange(startTime: string, endTime: string): string {
-  return `${formatTime12h(startTime)} – ${formatTime12h(endTime)}`;
+export function formatReminderRange(
+  startDate?: string | null,
+  endDate?: string | null,
+  startTime?: string | null,
+  endTime?: string | null
+): string {
+  const parts: string[] = [];
+  if (startDate && endDate) {
+    parts.push(`${startDate} to ${endDate}`);
+  } else if (startDate) {
+    parts.push(`From ${startDate}`);
+  } else if (endDate) {
+    parts.push(`Until ${endDate}`);
+  }
+
+  if (startTime && endTime) {
+    parts.push(`${formatTime12h(startTime)} – ${formatTime12h(endTime)}`);
+  } else if (startTime) {
+    parts.push(`At ${formatTime12h(startTime)}`);
+  }
+
+  return parts.length > 0 ? parts.join(" • ") : "Daily";
 }

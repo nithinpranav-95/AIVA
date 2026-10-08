@@ -41,8 +41,10 @@ const bodySchema = z.object({
       z.object({
         id: z.string(),
         title: z.string(),
-        startTime: z.string(),
-        endTime: z.string(),
+        startDate: z.string().nullable().optional(),
+        endDate: z.string().nullable().optional(),
+        startTime: z.string().nullable().optional(),
+        endTime: z.string().nullable().optional(),
         enabled: z.boolean(),
         createdAt: z.string(),
       }),
@@ -239,7 +241,14 @@ export async function handleChat(request: Request) {
   const activeReminders = (parsed.reminders || []).filter((r) => r.enabled);
   const remindersContext =
     activeReminders.length > 0
-      ? activeReminders.map((r) => `${r.title} (${r.startTime} – ${r.endTime})`).join(", ")
+      ? activeReminders
+          .map((r) => {
+            const dateStr = r.startDate && r.endDate ? `${r.startDate} to ${r.endDate}` : r.startDate || r.endDate || "";
+            const timeStr = r.startTime && r.endTime ? `${r.startTime}–${r.endTime}` : r.startTime || "";
+            const details = [dateStr, timeStr].filter(Boolean).join(" ");
+            return `${r.title}${details ? ` (${details})` : ""}`;
+          })
+          .join(", ")
       : "None";
 
   const system = `You are AIVA, the user's warm, concise personal assistant. Replies may be read aloud, so keep them short and natural.

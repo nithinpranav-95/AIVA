@@ -181,6 +181,8 @@ function Index() {
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
   const [showRemindersDialog, setShowRemindersDialog] = useState(false);
   const [newReminderTitle, setNewReminderTitle] = useState("");
+  const [newReminderStartDate, setNewReminderStartDate] = useState(() => getTodayKey());
+  const [newReminderEndDate, setNewReminderEndDate] = useState(() => getTodayKey());
   const [newReminderStart, setNewReminderStart] = useState("09:00");
   const [newReminderEnd, setNewReminderEnd] = useState("17:00");
   const [loaded, setLoaded] = useState(false);
@@ -569,13 +571,17 @@ function Index() {
       {
         id: crypto.randomUUID(),
         title: newReminderTitle.trim(),
-        startTime: newReminderStart || "09:00",
-        endTime: newReminderEnd || "17:00",
+        startDate: newReminderStartDate || null,
+        endDate: newReminderEndDate || null,
+        startTime: newReminderStart || null,
+        endTime: newReminderEnd || null,
         enabled: true,
         createdAt: new Date().toISOString(),
       },
     ]);
     setNewReminderTitle("");
+    setNewReminderStartDate(getTodayKey());
+    setNewReminderEndDate(getTodayKey());
     setNewReminderStart("09:00");
     setNewReminderEnd("17:00");
   };
@@ -713,7 +719,7 @@ function Index() {
               <Bell className="size-5 text-primary" /> Daily Reminders
             </DialogTitle>
             <DialogDescription>
-              Add daily reminders with start and end times for AIVA to track.
+              Add daily reminders with start date, end date, and times for AIVA to track.
             </DialogDescription>
           </DialogHeader>
 
@@ -721,7 +727,7 @@ function Index() {
             <div>
               <label className="text-xs font-semibold text-muted-foreground block mb-1">Reminder Title</label>
               <Input
-                placeholder="e.g. Morning Workout, Work Hours, Evening Study"
+                placeholder="e.g. Morning Workout, Project Sprint, Evening Study"
                 value={newReminderTitle}
                 onChange={(e) => setNewReminderTitle(e.target.value)}
                 className="h-8 text-sm"
@@ -729,7 +735,27 @@ function Index() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Start Time</label>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Start Date</label>
+                <Input
+                  type="date"
+                  value={newReminderStartDate}
+                  onChange={(e) => setNewReminderStartDate(e.target.value)}
+                  className="h-8 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">End Date</label>
+                <Input
+                  type="date"
+                  value={newReminderEndDate}
+                  onChange={(e) => setNewReminderEndDate(e.target.value)}
+                  className="h-8 text-sm"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Start Time (Optional)</label>
                 <Input
                   type="time"
                   value={newReminderStart}
@@ -738,7 +764,7 @@ function Index() {
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">End Time</label>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">End Time (Optional)</label>
                 <Input
                   type="time"
                   value={newReminderEnd}
@@ -771,7 +797,7 @@ function Index() {
                         {r.title}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {formatReminderRange(r.startTime, r.endTime)}
+                        {formatReminderRange(r.startDate, r.endDate, r.startTime, r.endTime)}
                       </p>
                     </div>
                   </div>
