@@ -5,8 +5,8 @@ const CAL_URL = "https://connector-gateway.lovable.dev/google_calendar/calendar/
 function keys(connectorKeyName: "GOOGLE_MAIL_API_KEY" | "GOOGLE_CALENDAR_API_KEY") {
   const lovable = process.env["LOVABLE_API_KEY"];
   const conn = process.env[connectorKeyName];
-  if (!lovable) throw new Error("LOVABLE_API_KEY is not configured");
-  if (!conn) throw new Error(`${connectorKeyName} is not configured`);
+  if (!lovable || lovable.includes("your_")) throw new Error("LOVABLE_API_KEY is not configured in .env");
+  if (!conn || conn.includes("your_")) throw new Error(`${connectorKeyName} is not configured in .env`);
   return { Authorization: `Bearer ${lovable}`, "X-Connection-Api-Key": conn };
 }
 

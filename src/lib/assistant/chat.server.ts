@@ -100,7 +100,14 @@ export async function handleChat(request: Request) {
         query: z.string().describe("Gmail search query"),
         maxResults: z.number().describe("How many emails, 1-25"),
       }),
-      execute: async ({ query, maxResults }) => ({ emails: await searchEmails(query, maxResults) }),
+      execute: async ({ query, maxResults }) => {
+        try {
+          return { emails: await searchEmails(query, maxResults) };
+        } catch (err: any) {
+          console.error("search_emails error:", err);
+          return { emails: [], error: err?.message || "Failed to search emails. Google Mail integration might be missing credentials." };
+        }
+      },
     }),
     list_calendar_events: tool({
       description: "List events on the user's primary Google Calendar between two ISO 8601 datetimes.",
@@ -108,7 +115,14 @@ export async function handleChat(request: Request) {
         timeMin: z.string().describe("ISO 8601 start, with offset"),
         timeMax: z.string().describe("ISO 8601 end, with offset"),
       }),
-      execute: async ({ timeMin, timeMax }) => ({ events: await listEvents(timeMin, timeMax, tz) }),
+      execute: async ({ timeMin, timeMax }) => {
+        try {
+          return { events: await listEvents(timeMin, timeMax, tz) };
+        } catch (err: any) {
+          console.error("list_calendar_events error:", err);
+          return { events: [], error: err?.message || "Failed to list calendar events. Google Calendar integration might be missing credentials." };
+        }
+      },
     }),
     book_calendar_slot: tool({
       description:
@@ -120,7 +134,14 @@ export async function handleChat(request: Request) {
         description: z.string().nullable(),
         location: z.string().nullable(),
       }),
-      execute: async (input) => ({ event: await createEvent({ ...input, timeZone: tz }) }),
+      execute: async (input) => {
+        try {
+          return { event: await createEvent({ ...input, timeZone: tz }) };
+        } catch (err: any) {
+          console.error("book_calendar_slot error:", err);
+          return { event: null, error: err?.message || "Failed to create event." };
+        }
+      },
     }),
     list_tasks: tool({
       description: "List the user's to-dos and tasks.",
@@ -221,28 +242,63 @@ export async function handleChat(request: Request) {
       description:
         "Delete/cancel an event on the user's Google Calendar by event id (from list_calendar_events). Only call after the user confirmed which event to delete.",
       inputSchema: z.object({ id: z.string() }),
-      execute: async ({ id }) => deleteEvent(id),
+      execute: async ({ id }) => {
+        try {
+          return await deleteEvent(id);
+        } catch (err: any) {
+          console.error("delete_calendar_event error:", err);
+          return { error: err?.message || "Failed to delete calendar event." };
+        }
+      },
     }),
     send_email: tool({
       description:
         "Send an email from the user's Gmail. Only call after showing the full draft (to, subject, body) and the user explicitly confirmed sending.",
       inputSchema: z.object({ to: z.string(), subject: z.string(), body: z.string() }),
-      execute: async (input) => sendEmail(input),
+      execute: async (input) => {
+        try {
+          return await sendEmail(input);
+        } catch (err: any) {
+          console.error("send_email error:", err);
+          return { sent: false, error: err?.message || "Failed to send email." };
+        }
+      },
     }),
     get_weather: tool({
       description: "Live weather now plus a 3-day forecast for a city.",
       inputSchema: z.object({ city: z.string() }),
-      execute: async ({ city }) => getWeather(city),
+      execute: async ({ city }) => {
+        try {
+          return await getWeather(city);
+        } catch (err: any) {
+          console.error("get_weather error:", err);
+          return { error: err?.message || `Failed to fetch weather for ${city}.` };
+        }
+      },
     }),
     get_news: tool({
       description: "Top breaking headlines from the BBC News feed.",
       inputSchema: z.object({ limit: z.number().describe("1-15") }),
-      execute: async ({ limit }) => ({ headlines: await getNews(limit) }),
+      execute: async ({ limit }) => {
+        try {
+          return { headlines: await getNews(limit) };
+        } catch (err: any) {
+          console.error("get_news error:", err);
+          return { headlines: [], error: err?.message || "Failed to fetch news." };
+        }
+      },
     }),
     get_word_of_the_day: tool({
       description: "Today's official Merriam-Webster Word of the Day.",
       inputSchema: z.object({}),
-      execute: async () => getWordOfDay(),
+      execute: async () => {
+        try {
+          return await getWordOfDay();
+        } catch (err: any) {
+          console.error("get_word_of_the_day error:", err);
+          return { word: "AIVA", details: "Warm personal AI assistant.", error: err?.message };
+        }
+      },
     }),
     save_articulation_practice: tool({
       description: "Save a word research articulation practice session to a separate document file (Articulation_Practice.doc).",
@@ -253,7 +309,12 @@ export async function handleChat(request: Request) {
         feedback: z.string().optional().describe("Feedback on the user's articulation and usage"),
       }),
       execute: async ({ word, speechText, definition, feedback }) => {
-        return logArticulationPractice({ word, speechText, definition, feedback });
+        try {
+          return await logArticulationPractice({ word, speechText, definition, feedback });
+        } catch (err: any) {
+          console.error("save_articulation_practice error:", err);
+          return { success: false, error: err?.message || "Failed to save articulation practice." };
+        }
       },
     }),
   };
