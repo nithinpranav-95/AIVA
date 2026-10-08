@@ -15,6 +15,7 @@ import {
   CloudRain,
   CloudSnow,
   CopyX,
+  Download,
   ListTodo,
   Mail,
   Mic,
@@ -123,6 +124,9 @@ const SCREENTIME_KEY = "aiva.screentime.v1";
 const CHAT_DATE_KEY = "aiva.chatDate.v1";
 const REMINDER_KEY = "aiva.reminders.v1";
 const WORD_KEY = "aiva.wordOfDay.v1";
+const WORD_LOG_KEY = "aiva.wordLog.v1";
+
+type WordLogEntry = { word: string; date: string };
 
 type Mood = "idle" | "listening" | "thinking" | "speaking" | "error" | "stressed";
 
@@ -240,6 +244,7 @@ function Index() {
   const [researchTimer, setResearchTimer] = useState<number | null>(null);
   const [researchActive, setResearchActive] = useState(false);
   const [currentWord, setCurrentWord] = useState<string | null>(null);
+  const [wordLog, setWordLog] = useState<WordLogEntry[]>([]);
 
   const [muted, setMuted] = useState(false);
   const [listening, setListening] = useState(false);
@@ -294,6 +299,8 @@ function Index() {
         const parsedW = JSON.parse(w) as { word?: string; date?: string };
         if (parsedW.date === todayStr && parsedW.word) setCurrentWord(parsedW.word);
       }
+      const wl = localStorage.getItem(WORD_LOG_KEY);
+      if (wl) setWordLog(JSON.parse(wl) as WordLogEntry[]);
       const st = localStorage.getItem(SCREENTIME_KEY);
       if (st) setScreenTime(JSON.parse(st) as ScreenTimeData);
       const a = localStorage.getItem(APPLIED_KEY);
@@ -337,9 +344,32 @@ function Index() {
 
   useEffect(() => {
     if (loaded && currentWord) {
-      localStorage.setItem(WORD_KEY, JSON.stringify({ word: currentWord, date: getTodayKey() }));
+      const today = getTodayKey();
+      localStorage.setItem(WORD_KEY, JSON.stringify({ word: currentWord, date: today }));
+      // Word journal: keep only one word per day
+      setWordLog((prev) => {
+        if (prev.some((e) => e.date === today)) return prev;
+        const next = [...prev, { word: currentWord, date: today }];
+        localStorage.setItem(WORD_LOG_KEY, JSON.stringify(next));
+        return next;
+      });
     }
   }, [currentWord, loaded]);
+
+  const downloadWordLog = () => {
+    const lines = [
+      "AIVA — Word of the Day Journal",
+      "",
+      ...wordLog.map((e) => `${e.date} — ${e.word}`),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "aiva-word-journal.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   // Track active in-app screen time
   useEffect(() => {
@@ -1254,14 +1284,28 @@ function Index() {
               <BookOpen className="size-4 text-primary" />
               Articulation Practice
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-[11px] font-medium hover:text-primary cursor-pointer"
-              onClick={fetchWordDirectly}
-            >
-              Fetch Word
-            </Button>
+            <div className="flex items-center gap-1">
+              {wordLog.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-[11px] font-medium hover:text-primary cursor-pointer"
+                  onClick={downloadWordLog}
+                  title="Download your word journal"
+                >
+                  <Download className="size-3.5 mr-1" />
+                  Journal ({wordLog.length})
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-[11px] font-medium hover:text-primary cursor-pointer"
+                onClick={fetchWordDirectly}
+              >
+                Fetch Word
+              </Button>
+            </div>
           </div>
 
           {currentWord ? (
