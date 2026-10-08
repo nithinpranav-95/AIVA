@@ -9,6 +9,11 @@ import {
   CalendarPlus,
   CheckSquare,
   Clock,
+  Cloud,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
   CopyX,
   ListTodo,
   Mail,
@@ -173,10 +178,33 @@ const TOOL_META: Record<string, { label: string; icon: typeof Mail }> = {
   get_word_of_the_day: { label: "Fetching the word of the day", icon: BookOpen },
 };
 
+type LiveWeather = {
+  location: string;
+  now: {
+    tempC: number;
+    feelsLikeC: number;
+    humidity: number;
+    windKmh: number;
+    condition: string;
+  };
+};
+
+function getWeatherIcon(condition?: string) {
+  if (!condition) return Sun;
+  const c = condition.toLowerCase();
+  if (c.includes("rain") || c.includes("drizzle") || c.includes("shower")) return CloudRain;
+  if (c.includes("snow")) return CloudSnow;
+  if (c.includes("thunder") || c.includes("hail")) return CloudLightning;
+  if (c.includes("fog")) return CloudFog;
+  if (c.includes("cloud") || c.includes("overcast")) return Cloud;
+  return Sun;
+}
+
 function Index() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [badges, setBadges] = useState<Badge[]>([]);
   const [reminders, setReminders] = useState<DailyReminder[]>([]);
+  const [weatherData, setWeatherData] = useState<LiveWeather | null>(null);
   const [screenTime, setScreenTime] = useState<ScreenTimeData>({});
   const [offeredBadge, setOfferedBadge] = useState<Badge | null>(null);
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
@@ -309,6 +337,25 @@ function Index() {
     }, 1000);
     return () => window.clearInterval(interval);
   }, [loaded]);
+
+  // Fetch live weather data automatically
+  useEffect(() => {
+    const fetchLiveWeather = async () => {
+      try {
+        const res = await fetch("/api/weather?city=Berlin");
+        if (res.ok) {
+          const data = (await res.json()) as LiveWeather;
+          if (data?.now) setWeatherData(data);
+        }
+      } catch (e) {
+        console.error("Live weather fetch error:", e);
+      }
+    };
+
+    fetchLiveWeather();
+    const interval = window.setInterval(fetchLiveWeather, 15 * 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const weeklyStats = getWeeklyStats(tasks, clock);
 
@@ -1137,20 +1184,36 @@ function Index() {
       </main>
 
       <aside className="surface-panel flex max-h-[40vh] flex-col overflow-hidden lg:max-h-none lg:w-80">
-        {/* Weather Card Widget with Large Temperature Number & Sun Picture */}
-        <div className="border-b p-4 bg-amber-500/5 flex items-center justify-between">
-          <div>
-            <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Weather Berlin</div>
-            <div className="flex items-baseline gap-2 mt-0.5">
-              <span className="text-4xl font-extrabold tracking-tight">22°C</span>
-              <span className="text-xs text-muted-foreground font-medium">Sunny & Warm</span>
+        {/* Weather Card Widget with Live Real-Time Weather */}
+        {(() => {
+          const IconComp = getWeatherIcon(weatherData?.now.condition);
+          const temp = weatherData ? `${Math.round(weatherData.now.tempC)}°C` : "7°C";
+          const conditionStr = weatherData?.now.condition || "Overcast";
+          const locStr = weatherData?.location ? `Weather ${weatherData.location}` : "Weather Berlin";
+
+          return (
+            <div className="border-b p-4 bg-amber-500/5 flex items-center justify-between">
+              <div>
+                <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                  {locStr}
+                </div>
+                <div className="flex items-baseline gap-2 mt-0.5">
+                  <span className="text-3xl font-extrabold tracking-tight">{temp}</span>
+                  <span className="text-xs text-muted-foreground font-medium">{conditionStr}</span>
+                </div>
+                {weatherData && (
+                  <div className="text-[10px] text-muted-foreground mt-0.5">
+                    Feels like {Math.round(weatherData.now.feelsLikeC)}°C · Wind {weatherData.now.windKmh} km/h
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-amber-500/10 text-amber-500 shrink-0">
+                <IconComp className="size-8 text-amber-500 animate-pulse" />
+                <span className="text-[10px] font-bold mt-1 text-center max-w-[70px] truncate">{conditionStr}</span>
+              </div>
             </div>
-          </div>
-          <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-amber-500/10 text-amber-500">
-            <Sun className="size-9 text-amber-500 animate-pulse" />
-            <span className="text-[10px] font-bold mt-1">22°C Sun</span>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Articulation Practice & Merriam-Webster Word Card Widget (Above To-Dos) */}
         <div className="border-b p-4 bg-primary/5">
