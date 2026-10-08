@@ -116,6 +116,7 @@ const BADGE_KEY = "sage.badges.v1";
 const SCREENTIME_KEY = "aiva.screentime.v1";
 const CHAT_DATE_KEY = "aiva.chatDate.v1";
 const REMINDER_KEY = "aiva.reminders.v1";
+const WORD_KEY = "aiva.wordOfDay.v1";
 
 type Mood = "idle" | "listening" | "thinking" | "speaking" | "error" | "stressed";
 
@@ -258,6 +259,11 @@ function Index() {
       if (b) setBadges(JSON.parse(b) as Badge[]);
       const r = localStorage.getItem(REMINDER_KEY);
       if (r) setReminders(JSON.parse(r) as DailyReminder[]);
+      const w = localStorage.getItem(WORD_KEY);
+      if (w) {
+        const parsedW = JSON.parse(w) as { word?: string; date?: string };
+        if (parsedW.date === todayStr && parsedW.word) setCurrentWord(parsedW.word);
+      }
       const st = localStorage.getItem(SCREENTIME_KEY);
       if (st) setScreenTime(JSON.parse(st) as ScreenTimeData);
       const a = localStorage.getItem(APPLIED_KEY);
@@ -281,6 +287,12 @@ function Index() {
   useEffect(() => {
     if (loaded) localStorage.setItem(REMINDER_KEY, JSON.stringify(reminders));
   }, [reminders, loaded]);
+
+  useEffect(() => {
+    if (loaded && currentWord) {
+      localStorage.setItem(WORD_KEY, JSON.stringify({ word: currentWord, date: getTodayKey() }));
+    }
+  }, [currentWord, loaded]);
 
   // Track active in-app screen time
   useEffect(() => {
@@ -325,6 +337,22 @@ function Index() {
     if (word) setCurrentWord(word);
     setResearchTimer(60);
     setResearchActive(true);
+  };
+
+  const fetchWordDirectly = async () => {
+    try {
+      const res = await fetch("/api/word");
+      if (res.ok) {
+        const data = (await res.json()) as { word?: string };
+        if (data?.word) {
+          setCurrentWord(data.word);
+          return;
+        }
+      }
+    } catch {
+      /* ignore fallback */
+    }
+    send("Give me a word from the Merriam-Webster API for articulation practice.");
   };
 
   useEffect(() => {
@@ -1134,8 +1162,8 @@ function Index() {
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 px-2 text-[11px] font-medium hover:text-primary"
-              onClick={() => send("Give me a word from the Merriam-Webster API for articulation practice, explain its definition and nuances, and tell me to take 1 minute of research before I give my 1 minute articulation speech.")}
+              className="h-7 px-2 text-[11px] font-medium hover:text-primary cursor-pointer"
+              onClick={fetchWordDirectly}
             >
               Fetch Word
             </Button>
@@ -1147,14 +1175,11 @@ function Index() {
                 <span className="font-bold text-base text-primary">{currentWord}</span>
                 <UIBadge variant="secondary" className="text-[10px] bg-primary/10 text-primary border-primary/20">Merriam-Webster</UIBadge>
               </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                1-minute research articulation exercise
-              </p>
               <div className="mt-3 flex gap-2">
                 <Button
                   size="sm"
                   onClick={() => start1MinResearch(currentWord)}
-                  className="h-8 flex-1 text-xs font-semibold"
+                  className="h-8 flex-1 text-xs font-semibold cursor-pointer"
                 >
                   <Clock className="size-3.5 mr-1" />
                   {researchTimer !== null ? `${researchTimer}s Research` : "Start 1-Min Research"}
@@ -1163,16 +1188,13 @@ function Index() {
             </div>
           ) : (
             <div className="rounded-lg border border-dashed p-3 text-center bg-background/50">
-              <p className="text-xs text-muted-foreground mb-2">
-                Get a word from Merriam-Webster API, research it for 1 minute, and give your articulation speech whenever you want.
-              </p>
               <Button
                 size="sm"
                 variant="outline"
-                className="h-8 w-full text-xs font-semibold"
-                onClick={() => send("Give me a word from the Merriam-Webster API for articulation practice, explain its definition and nuances, and tell me to take 1 minute of research before I give my 1 minute articulation speech.")}
+                className="h-9 w-full text-xs font-semibold border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
+                onClick={fetchWordDirectly}
               >
-                <BookOpen className="size-3.5 mr-1 text-primary" />
+                <BookOpen className="size-3.5 mr-1.5 text-primary" />
                 Get Merriam-Webster Word
               </Button>
             </div>
