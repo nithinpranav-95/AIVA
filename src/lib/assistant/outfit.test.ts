@@ -1,14 +1,15 @@
-import { expect, test } from "bun:test";
+import { test } from "node:test";
+import { strict as assert } from "node:assert";
 import { getOutfit } from "./outfit";
 
 test("rain gives an umbrella", () => {
-  expect(getOutfit(11, "Light rain").hand).toBe("☂️");
+  assert.equal(getOutfit(11, "Light rain").hand, "☂️");
 });
 test("cold gives a scarf", () => {
-  expect(getOutfit(3, "Overcast").neck).toBe("🧣");
+  assert.equal(getOutfit(3, "Overcast").neck, "🧣");
 });
 test("warm sunny gives sunglasses, no umbrella", () => {
   const o = getOutfit(22, "Clear sky");
-  expect(o.face).toBe("🕶️");
-  expect(o.hand).toBeUndefined();
+  assert.equal(o.face, "🕶️");
+  assert.equal(o.hand, undefined);
 });
