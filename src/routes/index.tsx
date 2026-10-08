@@ -711,15 +711,15 @@ function Index() {
         </DialogContent>
       </Dialog>
 
-      {/* Daily Reminders Dialog */}
+      {/* Daily To-Dos Dialog */}
       <Dialog open={showRemindersDialog} onOpenChange={setShowRemindersDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl font-bold">
-              <Bell className="size-5 text-primary" /> Daily Reminders
+              <Bell className="size-5 text-primary" /> Daily To-Dos
             </DialogTitle>
             <DialogDescription>
-              Add daily reminders with start date, end date, and times for AIVA to track.
+              Add daily to-dos with start date, end date, and times for AIVA to track.
             </DialogDescription>
           </DialogHeader>
 
@@ -774,14 +774,14 @@ function Index() {
               </div>
             </div>
             <Button type="submit" size="sm" disabled={!newReminderTitle.trim()} className="w-full h-8 text-xs font-semibold gap-1">
-              <Plus className="size-3.5" /> Add Daily Reminder
+              <Plus className="size-3.5" /> Add Daily To-Do
             </Button>
           </form>
 
           <div className="max-h-60 overflow-y-auto space-y-2 py-1">
             {reminders.length === 0 ? (
               <p className="py-6 text-center text-xs text-muted-foreground">
-                No daily reminders configured yet. Add one above!
+                No daily to-dos configured yet. Add one above!
               </p>
             ) : (
               reminders.map((r) => (
@@ -917,7 +917,7 @@ function Index() {
                 <DropdownMenuLabel>Profile & Settings</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setShowRemindersDialog(true)} className="cursor-pointer">
-                  <Bell className="size-4 mr-2 text-primary" /> Daily Reminders ({reminders.filter((r) => r.enabled).length})
+                  <Bell className="size-4 mr-2 text-primary" /> Daily To-Dos ({reminders.filter((r) => r.enabled).length})
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setShowBadgesDialog(true)} className="cursor-pointer">
                   <Trophy className="size-4 mr-2 text-yellow-500" /> Earned Badges ({badges.length})
