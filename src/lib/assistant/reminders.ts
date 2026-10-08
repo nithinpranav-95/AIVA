@@ -6,6 +6,8 @@ export type DailyReminder = {
   startTime?: string | null; // "HH:MM" 24hr format
   endTime?: string | null;   // "HH:MM" 24hr format
   enabled: boolean;
+  completedCount?: number;   // Number of times this daily to-do has been completed
+  lastCompletedAt?: string | null; // ISO 8601 timestamp
   createdAt: string;
 };
 

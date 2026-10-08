@@ -180,6 +180,7 @@ function Index() {
   const [offeredBadge, setOfferedBadge] = useState<Badge | null>(null);
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
   const [showRemindersDialog, setShowRemindersDialog] = useState(false);
+  const [isTaskFormExpanded, setIsTaskFormExpanded] = useState(false);
   const [newReminderTitle, setNewReminderTitle] = useState("");
   const [newReminderStartDate, setNewReminderStartDate] = useState(() => getTodayKey());
   const [newReminderEndDate, setNewReminderEndDate] = useState(() => getTodayKey());
@@ -594,6 +595,32 @@ function Index() {
 
   const deleteReminder = (id: string) => {
     setReminders((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  const completeDailyReminder = (id: string) => {
+    setReminders((prev) =>
+      prev.map((r) => {
+        if (r.id !== id) return r;
+        const nextCount = (r.completedCount || 0) + 1;
+        const updated = {
+          ...r,
+          completedCount: nextCount,
+          lastCompletedAt: new Date().toISOString(),
+        };
+        logTaskToGoogleDocs({
+          id: r.id,
+          title: `[Daily To-Do] ${r.title} (Completed ${nextCount} times)`,
+          done: true,
+          due: r.endDate || null,
+          time: r.endTime || null,
+          description: `Daily To-Do completed ${nextCount} times. ${formatReminderRange(r.startDate, r.endDate, r.startTime, r.endTime)}`,
+          createdAt: r.createdAt,
+          completedAt: new Date().toISOString(),
+          completedOnTime: true,
+        }).catch(console.error);
+        return updated;
+      })
+    );
   };
 
   const resetChat = () => {
@@ -1152,6 +1179,72 @@ function Index() {
           )}
         </div>
 
+        {/* Highlighted Daily To-Dos Card Widget */}
+        <div className="border-b p-4 bg-primary/10 border-primary/20">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2 text-sm font-bold text-primary">
+              <Bell className="size-4 text-primary animate-pulse" />
+              Daily To-Dos
+              <UIBadge variant="secondary" className="bg-primary/20 text-primary border-primary/30 text-[10px] font-bold">
+                {reminders.filter((r) => r.enabled).length} Active
+              </UIBadge>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-[11px] font-semibold text-primary hover:bg-primary/20 cursor-pointer"
+              onClick={() => setShowRemindersDialog(true)}
+            >
+              Manage / Add
+            </Button>
+          </div>
+
+          {reminders.filter((r) => r.enabled).length === 0 ? (
+            <div className="rounded-lg border border-dashed border-primary/30 p-3 text-center bg-background/60">
+              <p className="text-xs text-muted-foreground mb-2">
+                No daily to-dos active. Set up recurring daily routines!
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs font-semibold border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
+                onClick={() => setShowRemindersDialog(true)}
+              >
+                <Plus className="size-3.5 mr-1" /> Add Daily To-Do
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              {reminders
+                .filter((r) => r.enabled)
+                .map((r) => (
+                  <div key={r.id} className="flex items-center justify-between rounded-lg border bg-card p-2.5 shadow-xs hover:border-primary/40 transition-colors">
+                    <div className="min-w-0 flex-1 pr-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-semibold text-xs leading-tight">{r.title}</span>
+                        <UIBadge variant="secondary" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] font-bold">
+                          {r.completedCount || 0}x completed
+                        </UIBadge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {formatReminderRange(r.startDate, r.endDate, r.startTime, r.endTime)}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2.5 text-xs font-semibold shrink-0 bg-primary/10 hover:bg-primary text-primary hover:text-primary-foreground border-primary/30 cursor-pointer"
+                      onClick={() => completeDailyReminder(r.id)}
+                      title="Mark completed for today"
+                    >
+                      <CheckSquare className="size-3.5 mr-1" /> Done
+                    </Button>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+
         <div className="border-b px-5 py-3.5 flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold flex items-center gap-2">
@@ -1166,12 +1259,22 @@ function Index() {
               {open.length} open · {done.length} done
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsTaskFormExpanded((prev) => !prev)}
+              className="h-8 gap-1.5 px-2.5 text-xs font-semibold text-primary border-primary/30 hover:bg-primary/10 cursor-pointer"
+              title={isTaskFormExpanded ? "Collapse task form" : "Add new to-do"}
+            >
+              <Plus className={`size-3.5 transition-transform duration-200 ${isTaskFormExpanded ? "rotate-45" : ""}`} />
+              <span>{isTaskFormExpanded ? "Close" : "Add"}</span>
+            </Button>
             <Button
               variant="outline"
               size="sm"
               onClick={() => setShowBadgesDialog(true)}
-              className="h-8 gap-1.5 text-xs font-medium"
+              className="h-8 gap-1.5 text-xs font-medium cursor-pointer"
               title="View earned badges"
             >
               <Trophy className="size-3.5 text-yellow-500" />
@@ -1197,41 +1300,50 @@ function Index() {
           )}
         </div>
 
-        <form onSubmit={addManualTask} className="flex flex-col gap-2 px-4 pt-3 border-b pb-3">
-          <div className="flex gap-2">
+        {isTaskFormExpanded && (
+          <form
+            onSubmit={(e) => {
+              addManualTask(e);
+              setIsTaskFormExpanded(false);
+            }}
+            className="flex flex-col gap-2 px-4 pt-3 border-b pb-3 bg-card animate-in fade-in slide-in-from-top-2 duration-200"
+          >
+            <div className="flex gap-2">
+              <Input
+                value={newTask}
+                onChange={(e) => setNewTask(e.target.value)}
+                placeholder="Add a task title…"
+                className="h-9 text-sm"
+                autoFocus
+              />
+              <Button type="submit" size="icon" className="h-9 w-9 shrink-0 cursor-pointer" aria-label="Add task" disabled={!newTask.trim()}>
+                <Plus className="size-4" />
+              </Button>
+            </div>
             <Input
-              value={newTask}
-              onChange={(e) => setNewTask(e.target.value)}
-              placeholder="Add a task title…"
-              className="h-9 text-sm"
+              value={newTaskDesc}
+              onChange={(e) => setNewTaskDesc(e.target.value)}
+              placeholder="Add description (optional)…"
+              className="h-7 text-xs"
             />
-            <Button type="submit" size="icon" className="h-9 w-9 shrink-0" aria-label="Add task">
-              <Plus className="size-4" />
-            </Button>
-          </div>
-          <Input
-            value={newTaskDesc}
-            onChange={(e) => setNewTaskDesc(e.target.value)}
-            placeholder="Add description (optional)…"
-            className="h-7 text-xs"
-          />
-          <div className="flex gap-2">
-            <Input
-              type="date"
-              value={newTaskDue}
-              onChange={(e) => setNewTaskDue(e.target.value)}
-              className="h-7 text-xs flex-1"
-              title="Due date (optional)"
-            />
-            <Input
-              type="time"
-              value={newTaskTime}
-              onChange={(e) => setNewTaskTime(e.target.value)}
-              className="h-7 text-xs flex-1"
-              title="Time (optional)"
-            />
-          </div>
-        </form>
+            <div className="flex gap-2">
+              <Input
+                type="date"
+                value={newTaskDue}
+                onChange={(e) => setNewTaskDue(e.target.value)}
+                className="h-7 text-xs flex-1"
+                title="Due date (optional)"
+              />
+              <Input
+                type="time"
+                value={newTaskTime}
+                onChange={(e) => setNewTaskTime(e.target.value)}
+                className="h-7 text-xs flex-1"
+                title="Time (optional)"
+              />
+            </div>
+          </form>
+        )}
 
         <ul className="flex-1 space-y-1 overflow-y-auto p-4">
           {tasks.length === 0 && (

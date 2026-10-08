@@ -46,6 +46,8 @@ const bodySchema = z.object({
         startTime: z.string().nullable().optional(),
         endTime: z.string().nullable().optional(),
         enabled: z.boolean(),
+        completedCount: z.number().optional(),
+        lastCompletedAt: z.string().nullable().optional(),
         createdAt: z.string(),
       }),
     )
