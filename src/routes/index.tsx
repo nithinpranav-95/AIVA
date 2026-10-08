@@ -15,6 +15,7 @@ import {
   CloudRain,
   CloudSnow,
   CopyX,
+  Download,
   ListTodo,
   Mail,
   Mic,
@@ -123,6 +124,9 @@ const SCREENTIME_KEY = "aiva.screentime.v1";
 const CHAT_DATE_KEY = "aiva.chatDate.v1";
 const REMINDER_KEY = "aiva.reminders.v1";
 const WORD_KEY = "aiva.wordOfDay.v1";
+const WORD_LOG_KEY = "aiva.wordLog.v1";
+
+type WordLogEntry = { word: string; date: string };
 
 type Mood = "idle" | "listening" | "thinking" | "speaking" | "error" | "stressed";
 
