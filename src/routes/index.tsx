@@ -77,6 +77,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { getOutfit } from "@/lib/assistant/outfit";
 import { AivaMascot } from "@/components/aiva-mascot";
 import {
   createBadgeForWeek,
@@ -205,6 +206,7 @@ function Index() {
   const [badges, setBadges] = useState<Badge[]>([]);
   const [reminders, setReminders] = useState<DailyReminder[]>([]);
   const [weatherData, setWeatherData] = useState<LiveWeather | null>(null);
+  const outfit = weatherData ? getOutfit(weatherData.now.feelsLikeC, weatherData.now.condition) : null;
   const [screenTime, setScreenTime] = useState<ScreenTimeData>({});
   const [offeredBadge, setOfferedBadge] = useState<Badge | null>(null);
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
@@ -742,7 +744,7 @@ function Index() {
           onClick={() => setChatOpen(true)}
           className="flex h-[80vmin] w-[80vmin] cursor-pointer items-center justify-center p-0 hover:bg-transparent"
         >
-          <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} className="h-full w-full" />
+          <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="h-full w-full" />
         </Button>
 
         <p className="mt-4 text-sm text-muted-foreground">Click mascot to open AIVA Dashboard & To-dos</p>
@@ -1001,7 +1003,7 @@ function Index() {
         <header className="flex items-center justify-between border-b px-5 py-3">
           <div className="flex items-center gap-3">
             <Button variant="ghost" className="size-14 p-0" type="button" aria-label="Back to AIVA Mascot" onClick={() => setChatOpen(false)}>
-              <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} className="size-14" />
+              <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-14" />
             </Button>
             <div>
               <h1 className="text-xl font-semibold leading-tight">AIVA</h1>
@@ -1093,7 +1095,7 @@ function Index() {
           <ConversationContent className="mx-auto w-full max-w-3xl">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center gap-6 py-10 text-center">
-                <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} className="size-36" />
+                <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-36" />
                 <div>
                   <h2 className="text-3xl font-semibold">Good to see you.</h2>
                   <p className="mt-2 text-muted-foreground">
@@ -1216,8 +1218,8 @@ function Index() {
         {/* Weather Card Widget with Live Real-Time Weather */}
         {(() => {
           const IconComp = getWeatherIcon(weatherData?.now.condition);
-          const temp = weatherData ? `${Math.round(weatherData.now.tempC)}°C` : "7°C";
-          const conditionStr = weatherData?.now.condition || "Overcast";
+          const temp = weatherData ? `${Math.round(weatherData.now.tempC)}°C` : "—";
+          const conditionStr = weatherData?.now.condition || "Loading…";
           const locStr = weatherData?.location ? `Weather ${weatherData.location}` : "Weather Berlin";
 
           return (
@@ -1235,6 +1237,7 @@ function Index() {
                     Feels like {Math.round(weatherData.now.feelsLikeC)}°C · Wind {weatherData.now.windKmh} km/h
                   </div>
                 )}
+                {outfit && <div className="text-xs font-medium mt-1">👕 {outfit.tip}</div>}
               </div>
               <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-amber-500/10 text-amber-500 shrink-0">
                 <IconComp className="size-8 text-amber-500 animate-pulse" />
