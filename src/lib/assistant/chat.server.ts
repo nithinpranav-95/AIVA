@@ -54,13 +54,31 @@ const bodySchema = z.object({
     .default([]),
 });
 
+async function isOllamaAvailable(baseUrl: string): Promise<boolean> {
+  try {
+    const rootUrl = baseUrl.replace(/\/v1\/?$/, "");
+    const res = await fetch(`${rootUrl}/api/tags`, { signal: AbortSignal.timeout(1500) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function handleChat(request: Request) {
   const geminiApiKey = process.env["GEMINI_API_KEY"];
   const groqApiKey = process.env["GROQ_API_KEY"];
   const lovableApiKey = process.env["LOVABLE_API_KEY"];
+  const ollamaBaseUrl = process.env["OLLAMA_BASE_URL"] || "http://127.0.0.1:11434/v1";
+  const ollamaModel = process.env["OLLAMA_MODEL"] || "qwen2.5:latest";
+  const useOllama = process.env["USE_OLLAMA"] === "true" || process.env["USE_OLLAMA"] === "1";
 
-  if (!geminiApiKey && !groqApiKey && (!lovableApiKey || lovableApiKey.includes("your_"))) {
-    return Response.json({ error: "AI is not configured. Please set GEMINI_API_KEY or GROQ_API_KEY in .env" }, { status: 500 });
+  const isOllamaLive = await isOllamaAvailable(ollamaBaseUrl);
+
+  if (!geminiApiKey && !groqApiKey && !isOllamaLive && (!lovableApiKey || lovableApiKey.includes("your_"))) {
+    return Response.json(
+      { error: "AI is not configured. Please set GEMINI_API_KEY, GROQ_API_KEY in .env or start Ollama locally." },
+      { status: 500 },
+    );
   }
 
   let parsed: z.infer<typeof bodySchema>;
@@ -282,7 +300,13 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
   let targetModel: any;
   let runIdFetch: any = null;
 
-  if (geminiApiKey && !geminiApiKey.includes("your_")) {
+  if (useOllama && isOllamaLive) {
+    const ollama = createOpenAI({
+      baseURL: ollamaBaseUrl,
+      apiKey: "ollama",
+    });
+    targetModel = ollama(ollamaModel);
+  } else if (geminiApiKey && !geminiApiKey.includes("your_")) {
     const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
     targetModel = google("gemini-3.8-flash");
   } else if (groqApiKey && !groqApiKey.includes("your_")) {
@@ -292,6 +316,13 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
       apiKey: groqApiKey,
     });
     targetModel = groq("llama-3.3-70b-versatile");
+  } else if (isOllamaLive) {
+    // Local Ollama fallback (100% free, local)
+    const ollama = createOpenAI({
+      baseURL: ollamaBaseUrl,
+      apiKey: "ollama",
+    });
+    targetModel = ollama(ollamaModel);
   } else {
     runIdFetch = createLovableAiGatewayRunIdFetch(getLovableAiGatewayRunId(request));
     const provider = createOpenAI({
