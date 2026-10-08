@@ -310,7 +310,7 @@ export async function handleChat(request: Request) {
       }),
       execute: async ({ word, speechText, definition, feedback }) => {
         try {
-          return await logArticulationPractice({ word, speechText, definition, feedback });
+          return await logArticulationPractice({ word, speechText, definition: definition ?? "", feedback: feedback ?? "" });
         } catch (err: any) {
           console.error("save_articulation_practice error:", err);
           return { success: false, error: err?.message || "Failed to save articulation practice." };
