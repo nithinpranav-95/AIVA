@@ -1467,6 +1467,28 @@ function Index() {
           </div>
         </div>
 
+        <div className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs">
+          {cloud.user ? (
+            <>
+              <span className="truncate text-muted-foreground">
+                {cloud.status === "syncing" ? "Syncing…" : cloud.status === "error" ? "Sync problem — retrying on next change" : "Synced across your devices"}
+                {" · "}
+                {cloud.user.email}
+              </span>
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={cloud.signOut}>
+                Sign out
+              </Button>
+            </>
+          ) : (
+            <>
+              <span className="text-muted-foreground">Sign in to sync to-dos on all devices</span>
+              <Button variant="outline" size="sm" className="h-7 text-xs" onClick={cloud.signIn}>
+                Sign in with Google
+              </Button>
+            </>
+          )}
+        </div>
+
         <div className="border-b px-4 py-3 bg-muted/30">
           <div className="flex items-center justify-between text-xs mb-1.5">
             <span className="font-medium">This Week ({weeklyStats.total} / {MIN_WEEKLY_TASKS})</span>
