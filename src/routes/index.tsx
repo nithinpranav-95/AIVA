@@ -21,6 +21,7 @@ import {
   Mic,
   MicOff,
   Newspaper,
+  Pencil,
   Plus,
   RotateCcw,
   Send,
@@ -60,6 +61,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge as UIBadge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -228,6 +230,17 @@ function Index() {
     type: "move" | "delete" | "batch_move";
     task?: Task;
   } | null>(null);
+
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editDue, setEditDue] = useState("");
+  const [editTime, setEditTime] = useState("");
+
+  const [editingReminder, setEditingReminder] = useState<DailyReminder | null>(null);
+  const [editRemTitle, setEditRemTitle] = useState("");
+  const [editRemStartDate, setEditRemStartDate] = useState("");
+  const [editRemEndDate, setEditRemEndDate] = useState("");
   const [input, setInput] = useState("");
   const [errorText, setErrorText] = useState<string | null>(null);
   const tasksRef = useRef<Task[]>([]);
@@ -803,6 +816,58 @@ function Index() {
     );
   };
 
+  const openEditTask = (t: Task) => {
+    setEditingTask(t);
+    setEditTitle(t.title);
+    setEditDesc(t.description || "");
+    setEditDue(t.due || "");
+    setEditTime(t.time || "");
+  };
+
+  const saveEditedTask = (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingTask || !editTitle.trim()) return;
+    setTasks((all) =>
+      all.map((t) =>
+        t.id === editingTask.id
+          ? {
+              ...t,
+              title: editTitle.trim(),
+              description: editDesc.trim() || null,
+              due: editDue.trim() || null,
+              time: editTime.trim() || null,
+            }
+          : t,
+      ),
+    );
+    setEditingTask(null);
+  };
+
+  const openEditReminder = (r: DailyReminder) => {
+    setEditingReminder(r);
+    setEditRemTitle(r.title);
+    setEditRemStartDate(r.startDate || "");
+    setEditRemEndDate(r.endDate || "");
+  };
+
+  const saveEditedReminder = (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingReminder || !editRemTitle.trim()) return;
+    setReminders((all) =>
+      all.map((r) =>
+        r.id === editingReminder.id
+          ? {
+              ...r,
+              title: editRemTitle.trim(),
+              startDate: editRemStartDate || null,
+              endDate: editRemEndDate || null,
+            }
+          : r,
+      ),
+    );
+    setEditingReminder(null);
+  };
+
   const resetChat = () => {
     setMessages([]);
     localStorage.removeItem(MSG_KEY);
@@ -993,15 +1058,28 @@ function Index() {
                       </p>
                     </div>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-muted-foreground hover:text-destructive shrink-0"
-                    onClick={() => deleteReminder(r.id)}
-                    aria-label={`Delete ${r.title}`}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-primary cursor-pointer"
+                      onClick={() => openEditReminder(r)}
+                      aria-label={`Edit ${r.title}`}
+                      title="Edit task title and dates"
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-destructive cursor-pointer"
+                      onClick={() => deleteReminder(r.id)}
+                      aria-label={`Delete ${r.title}`}
+                      title="Delete task"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
                 </div>
               ))
             )}
@@ -1068,6 +1146,127 @@ function Index() {
                 : "Move All"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit To-Do Task Dialog */}
+      <Dialog open={!!editingTask} onOpenChange={(openModal) => !openModal && setEditingTask(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl font-bold">
+              <Pencil className="size-5 text-primary" /> Edit To-Do
+            </DialogTitle>
+            <DialogDescription>
+              Update the title, description, deadline date, and time for this to-do.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={saveEditedTask} className="space-y-3 py-2">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground block mb-1">Title</label>
+              <Input
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                placeholder="To-do title"
+                className="h-9 text-sm"
+                required
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground block mb-1">Description (optional)</label>
+              <Textarea
+                value={editDesc}
+                onChange={(e) => setEditDesc(e.target.value)}
+                placeholder="Add optional notes or instructions"
+                className="text-sm min-h-[70px]"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Deadline Date</label>
+                <Input
+                  type="date"
+                  value={editDue}
+                  onChange={(e) => setEditDue(e.target.value)}
+                  className="h-9 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Deadline Time</label>
+                <Input
+                  type="time"
+                  value={editTime}
+                  onChange={(e) => setEditTime(e.target.value)}
+                  className="h-9 text-sm"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="pt-2 gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditingTask(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!editTitle.trim()}>
+                Save Changes
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Task Routine Dialog */}
+      <Dialog open={!!editingReminder} onOpenChange={(openModal) => !openModal && setEditingReminder(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl font-bold">
+              <Pencil className="size-5 text-primary" /> Edit Task
+            </DialogTitle>
+            <DialogDescription>
+              Update the title, start date, and end date for this daily task routine.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={saveEditedReminder} className="space-y-3 py-2">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground block mb-1">Task Title</label>
+              <Input
+                value={editRemTitle}
+                onChange={(e) => setEditRemTitle(e.target.value)}
+                placeholder="Task title"
+                className="h-9 text-sm"
+                required
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Start Date</label>
+                <Input
+                  type="date"
+                  value={editRemStartDate}
+                  onChange={(e) => setEditRemStartDate(e.target.value)}
+                  className="h-9 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">End Date</label>
+                <Input
+                  type="date"
+                  value={editRemEndDate}
+                  onChange={(e) => setEditRemEndDate(e.target.value)}
+                  className="h-9 text-sm"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="pt-2 gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditingReminder(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!editRemTitle.trim()}>
+                Save Changes
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
@@ -1442,15 +1641,27 @@ function Index() {
                         {formatReminderRange(r.startDate, r.endDate)}
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 px-2.5 text-xs font-semibold shrink-0 bg-primary/10 hover:bg-primary text-primary hover:text-primary-foreground border-primary/30 cursor-pointer"
-                      onClick={() => completeDailyReminder(r.id)}
-                      title="Mark completed for today"
-                    >
-                      <CheckSquare className="size-3.5 mr-1" /> Done
-                    </Button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 w-7 p-0 text-muted-foreground hover:text-primary cursor-pointer"
+                        onClick={() => openEditReminder(r)}
+                        aria-label={`Edit ${r.title}`}
+                        title="Edit task title and dates"
+                      >
+                        <Pencil className="size-3.5" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2.5 text-xs font-semibold shrink-0 bg-primary/10 hover:bg-primary text-primary hover:text-primary-foreground border-primary/30 cursor-pointer"
+                        onClick={() => completeDailyReminder(r.id)}
+                        title="Mark completed for today"
+                      >
+                        <CheckSquare className="size-3.5 mr-1" /> Done
+                      </Button>
+                    </div>
                   </div>
                 ))}
             </div>
@@ -1625,6 +1836,15 @@ function Index() {
                   </div>
                 </div>
                 <div className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100 shrink-0">
+                  <button
+                    type="button"
+                    aria-label="Edit task"
+                    title="Edit task title, description, deadline"
+                    className="text-muted-foreground hover:text-primary p-1 rounded transition-colors cursor-pointer"
+                    onClick={() => openEditTask(t)}
+                  >
+                    <Pencil className="size-4" />
+                  </button>
                   {canMove && (
                     <button
                       type="button"
