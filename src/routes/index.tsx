@@ -94,6 +94,7 @@ import {
 } from "@/lib/assistant/tasks";
 import { formatScreenTime, getTodayKey, type ScreenTimeData } from "@/lib/assistant/screentime";
 import { DailyReminder, formatReminderRange, formatReminderDaysRecord } from "@/lib/assistant/reminders";
+import { useCloudSync } from "@/lib/assistant/use-cloud-sync";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -306,33 +307,6 @@ function Index() {
       if (a) appliedRef.current = new Set(JSON.parse(a) as string[]);
       setMuted(localStorage.getItem(MUTE_KEY) !== "0");
 
-      // Fetch cloud synced tasks and daily to-dos from server
-      fetch("/api/tasks")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (!data) return;
-          if (Array.isArray(data.tasks) && data.tasks.length > 0) {
-            setTasks((localTasks) => {
-              const map = new Map<string, Task>();
-              for (const t of data.tasks) map.set(t.id, t);
-              for (const t of localTasks) {
-                if (!map.has(t.id)) map.set(t.id, t);
-              }
-              return Array.from(map.values());
-            });
-          }
-          if (Array.isArray(data.reminders) && data.reminders.length > 0) {
-            setReminders((localReminders) => {
-              const map = new Map<string, DailyReminder>();
-              for (const r of data.reminders) map.set(r.id, r);
-              for (const r of localReminders) {
-                if (!map.has(r.id)) map.set(r.id, r);
-              }
-              return Array.from(map.values());
-            });
-          }
-        })
-        .catch(() => {});
     } catch {
       /* ignore corrupt storage */
     }
@@ -340,17 +314,14 @@ function Index() {
     textareaRef.current?.focus();
   }, [setMessages]);
 
-  // Sync tasks and daily to-dos across browsers via cloud endpoint and localStorage
+  // Local copy for offline use; cross-device sync handled by useCloudSync
   useEffect(() => {
     if (!loaded) return;
     localStorage.setItem(TASK_KEY, JSON.stringify(tasks));
     localStorage.setItem(REMINDER_KEY, JSON.stringify(reminders));
-    fetch("/api/tasks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tasks, reminders }),
-    }).catch(() => {});
   }, [tasks, reminders, loaded]);
+
+  const cloud = useCloudSync({ loaded, tasks, reminders, setTasks, setReminders });
 
   useEffect(() => {
     if (loaded) localStorage.setItem(BADGE_KEY, JSON.stringify(badges));
@@ -1494,6 +1465,28 @@ function Index() {
               {badges.length} Badges
             </Button>
           </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs">
+          {cloud.user ? (
+            <>
+              <span className="truncate text-muted-foreground">
+                {cloud.status === "syncing" ? "Syncing…" : cloud.status === "error" ? "Sync problem — retrying on next change" : "Synced across your devices"}
+                {" · "}
+                {cloud.user.email}
+              </span>
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={cloud.signOut}>
+                Sign out
+              </Button>
+            </>
+          ) : (
+            <>
+              <span className="text-muted-foreground">Sign in to sync to-dos on all devices</span>
+              <Button variant="outline" size="sm" className="h-7 text-xs" onClick={cloud.signIn}>
+                Sign in with Google
+              </Button>
+            </>
+          )}
         </div>
 
         <div className="border-b px-4 py-3 bg-muted/30">
