@@ -94,6 +94,7 @@ import {
 } from "@/lib/assistant/tasks";
 import { formatScreenTime, getTodayKey, type ScreenTimeData } from "@/lib/assistant/screentime";
 import { DailyReminder, formatReminderRange, formatReminderDaysRecord } from "@/lib/assistant/reminders";
+import { useCloudSync } from "@/lib/assistant/use-cloud-sync";
 
 export const Route = createFileRoute("/")({
   head: () => ({
