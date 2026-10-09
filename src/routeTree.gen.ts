@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
-import { Route as ApiTasksRouteImport } from './routes/api/tasks'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
 import { Route as ApiWeatherRouteImport } from './routes/api/weather'
 import { Route as ApiWordRouteImport } from './routes/api/word'
@@ -24,11 +23,6 @@ const IndexRoute = IndexRouteImport.update({
 const ApiChatRoute = ApiChatRouteImport.update({
   id: '/api/chat',
   path: '/api/chat',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiTasksRoute = ApiTasksRouteImport.update({
-  id: '/api/tasks',
-  path: '/api/tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTtsRoute = ApiTtsRouteImport.update({
@@ -50,7 +44,6 @@ const ApiWordRoute = ApiWordRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/chat': typeof ApiChatRoute
-  '/api/tasks': typeof ApiTasksRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/weather': typeof ApiWeatherRoute
   '/api/word': typeof ApiWordRoute
@@ -58,7 +51,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/chat': typeof ApiChatRoute
-  '/api/tasks': typeof ApiTasksRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/weather': typeof ApiWeatherRoute
   '/api/word': typeof ApiWordRoute
@@ -67,32 +59,21 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/api/chat': typeof ApiChatRoute
-  '/api/tasks': typeof ApiTasksRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/weather': typeof ApiWeatherRoute
   '/api/word': typeof ApiWordRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    '/' | '/api/chat' | '/api/tasks' | '/api/tts' | '/api/weather' | '/api/word'
+  fullPaths: '/' | '/api/chat' | '/api/tts' | '/api/weather' | '/api/word'
   fileRoutesByTo: FileRoutesByTo
-  to:
-    '/' | '/api/chat' | '/api/tasks' | '/api/tts' | '/api/weather' | '/api/word'
-  id:
-    | '__root__'
-    | '/'
-    | '/api/chat'
-    | '/api/tasks'
-    | '/api/tts'
-    | '/api/weather'
-    | '/api/word'
+  to: '/' | '/api/chat' | '/api/tts' | '/api/weather' | '/api/word'
+  id: '__root__' | '/' | '/api/chat' | '/api/tts' | '/api/weather' | '/api/word'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiChatRoute: typeof ApiChatRoute
-  ApiTasksRoute: typeof ApiTasksRoute
   ApiTtsRoute: typeof ApiTtsRoute
   ApiWeatherRoute: typeof ApiWeatherRoute
   ApiWordRoute: typeof ApiWordRoute
@@ -112,13 +93,6 @@ declare module '@tanstack/react-router' {
       path: '/api/chat'
       fullPath: '/api/chat'
       preLoaderRoute: typeof ApiChatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/tasks': {
-      id: '/api/tasks'
-      path: '/api/tasks'
-      fullPath: '/api/tasks'
-      preLoaderRoute: typeof ApiTasksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/tts': {
@@ -148,7 +122,6 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiChatRoute: ApiChatRoute,
-  ApiTasksRoute: ApiTasksRoute,
   ApiTtsRoute: ApiTtsRoute,
   ApiWeatherRoute: ApiWeatherRoute,
   ApiWordRoute: ApiWordRoute,
