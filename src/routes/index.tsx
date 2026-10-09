@@ -840,7 +840,7 @@ function Index() {
   }
 
   return (
-    <div className="mx-auto flex h-dvh max-w-7xl flex-col gap-4 p-4 lg:flex-row lg:p-6">
+    <div className="mx-auto flex min-h-dvh max-w-7xl flex-col gap-4 p-4 lg:flex-row lg:p-6 overflow-y-auto">
       {/* Badge Offer Modal */}
       <Dialog open={!!offeredBadge} onOpenChange={(openModal) => !openModal && setOfferedBadge(null)}>
         <DialogContent className="sm:max-w-md text-center">
@@ -1286,7 +1286,7 @@ function Index() {
         </div>
       </main>
 
-      <aside className="surface-panel flex max-h-[40vh] flex-col overflow-hidden lg:max-h-none lg:w-80">
+      <aside className="surface-panel flex flex-col overflow-y-auto lg:w-80 shrink-0">
         {/* Weather Card Widget with Live Real-Time Weather */}
         {(() => {
           const IconComp = getWeatherIcon(weatherData?.now.condition);
