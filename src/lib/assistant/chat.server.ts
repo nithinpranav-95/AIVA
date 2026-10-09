@@ -325,8 +325,8 @@ export async function handleChat(request: Request) {
       ? activeReminders
           .map((r) => {
             const dateStr = r.startDate && r.endDate ? `${r.startDate} to ${r.endDate}` : r.startDate || r.endDate || "";
-            const timeStr = r.startTime && r.endTime ? `${r.startTime}–${r.endTime}` : r.startTime || "";
-            const details = [dateStr, timeStr].filter(Boolean).join(" ");
+            const daysStr = `${r.completedCount || 0} days completed`;
+            const details = [dateStr, daysStr].filter(Boolean).join(" • ");
             return `${r.title}${details ? ` (${details})` : ""}`;
           })
           .join(", ")
@@ -347,7 +347,7 @@ Capabilities:
 - News: get_news. Word of the day: get_word_of_the_day (explain meaning and an example).
 - Daily briefing: weather, word of the day, today's events, unread emails, top 5 headlines, open tasks.
 - Week summary: this week's events, recent emails (newer_than:7d) and tasks.
-- Daily To-Dos: ${remindersContext}. Remind the user about these recurring schedules when relevant.
+- Tasks & Daily Routines: ${remindersContext}. Track how many days the user completes these tasks.
 - Tasks & Google Docs/Sheets Logging: manage with task tools. Current list: ${JSON.stringify(tasks)}. Tasks include clear date and time. When tasks are marked done, record whether they were "Completed on time" (if completed on/before deadline) vs "Completed late", and log them with clear date and time.
 - AIVA Stressed State: AIVA is stressed ONLY if a task passes its deadline without completion (overdue). If tasks are unfinished but NOT past their deadline, AIVA stays calm and ready.
 - Active Screen Time: AIVA actively measures in-app session screen time. Tracked screen time today: ${parsed.screenTimeToday || "0s"}. If asked about screen time, state this tracked active duration and explain that browser security limits tracking to active session time within AIVA.

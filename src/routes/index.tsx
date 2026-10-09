@@ -93,7 +93,7 @@ import {
   type Task,
 } from "@/lib/assistant/tasks";
 import { formatScreenTime, getTodayKey, type ScreenTimeData } from "@/lib/assistant/screentime";
-import { DailyReminder, formatReminderRange } from "@/lib/assistant/reminders";
+import { DailyReminder, formatReminderRange, formatReminderDaysRecord } from "@/lib/assistant/reminders";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -219,8 +219,6 @@ function Index() {
   const [newReminderTitle, setNewReminderTitle] = useState("");
   const [newReminderStartDate, setNewReminderStartDate] = useState(() => getTodayKey());
   const [newReminderEndDate, setNewReminderEndDate] = useState(() => getTodayKey());
-  const [newReminderStart, setNewReminderStart] = useState("09:00");
-  const [newReminderEnd, setNewReminderEnd] = useState("17:00");
   const [loaded, setLoaded] = useState(false);
   const [newTask, setNewTask] = useState("");
   const [newTaskDesc, setNewTaskDesc] = useState("");
@@ -760,17 +758,14 @@ function Index() {
         title: newReminderTitle.trim(),
         startDate: newReminderStartDate || null,
         endDate: newReminderEndDate || null,
-        startTime: newReminderStart || null,
-        endTime: newReminderEnd || null,
         enabled: true,
+        completedCount: 0,
         createdAt: new Date().toISOString(),
       },
     ]);
     setNewReminderTitle("");
     setNewReminderStartDate(getTodayKey());
     setNewReminderEndDate(getTodayKey());
-    setNewReminderStart("09:00");
-    setNewReminderEnd("17:00");
   };
 
   const toggleReminderEnabled = (id: string) => {
@@ -795,11 +790,10 @@ function Index() {
         };
         logTaskToGoogleDocs({
           id: r.id,
-          title: `[Daily To-Do] ${r.title} (Completed ${nextCount} times)`,
+          title: `[Task] ${r.title} (${nextCount} days completed)`,
           done: true,
           due: r.endDate || null,
-          time: r.endTime || null,
-          description: `Daily To-Do completed ${nextCount} times. ${formatReminderRange(r.startDate, r.endDate, r.startTime, r.endTime)}`,
+          description: `Task completed for ${nextCount} days. Range: ${formatReminderRange(r.startDate, r.endDate)}`,
           createdAt: r.createdAt,
           completedAt: new Date().toISOString(),
           completedOnTime: true,
@@ -924,23 +918,23 @@ function Index() {
         </DialogContent>
       </Dialog>
 
-      {/* Daily To-Dos Dialog */}
+      {/* Tasks Dialog */}
       <Dialog open={showRemindersDialog} onOpenChange={setShowRemindersDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl font-bold">
-              <Bell className="size-5 text-primary" /> Daily To-Dos
+              <Bell className="size-5 text-primary" /> Tasks
             </DialogTitle>
             <DialogDescription>
-              Add daily to-dos with start date, end date, and times for AIVA to track.
+              Add tasks with start date and end date to track completion days.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={addDailyReminder} className="space-y-3 rounded-lg border p-3 bg-muted/30">
             <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">Reminder Title</label>
+              <label className="text-xs font-semibold text-muted-foreground block mb-1">Task Title</label>
               <Input
-                placeholder="e.g. Morning Workout, Project Sprint, Evening Study"
+                placeholder="e.g. Daily Reading, Exercise, Study Routine"
                 value={newReminderTitle}
                 onChange={(e) => setNewReminderTitle(e.target.value)}
                 className="h-8 text-sm"
@@ -966,35 +960,15 @@ function Index() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Start Time (Optional)</label>
-                <Input
-                  type="time"
-                  value={newReminderStart}
-                  onChange={(e) => setNewReminderStart(e.target.value)}
-                  className="h-8 text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">End Time (Optional)</label>
-                <Input
-                  type="time"
-                  value={newReminderEnd}
-                  onChange={(e) => setNewReminderEnd(e.target.value)}
-                  className="h-8 text-sm"
-                />
-              </div>
-            </div>
             <Button type="submit" size="sm" disabled={!newReminderTitle.trim()} className="w-full h-8 text-xs font-semibold gap-1">
-              <Plus className="size-3.5" /> Add Daily To-Do
+              <Plus className="size-3.5" /> Add Task
             </Button>
           </form>
 
           <div className="max-h-60 overflow-y-auto space-y-2 py-1">
             {reminders.length === 0 ? (
               <p className="py-6 text-center text-xs text-muted-foreground">
-                No daily to-dos configured yet. Add one above!
+                No tasks configured yet. Add one above!
               </p>
             ) : (
               reminders.map((r) => (
@@ -1006,11 +980,16 @@ function Index() {
                       aria-label={`Toggle ${r.title}`}
                     />
                     <div className="min-w-0 flex-1">
-                      <p className={`text-sm font-medium leading-tight ${!r.enabled ? "line-through text-muted-foreground" : ""}`}>
-                        {r.title}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {formatReminderRange(r.startDate, r.endDate, r.startTime, r.endTime)}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className={`text-sm font-medium leading-tight ${!r.enabled ? "line-through text-muted-foreground" : ""}`}>
+                          {r.title}
+                        </p>
+                        <UIBadge variant="secondary" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] font-bold">
+                          {formatReminderDaysRecord(r.completedCount)}
+                        </UIBadge>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {formatReminderRange(r.startDate, r.endDate)}
                       </p>
                     </div>
                   </div>
@@ -1130,7 +1109,7 @@ function Index() {
                 <DropdownMenuLabel>Profile & Settings</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setShowRemindersDialog(true)} className="cursor-pointer">
-                  <Bell className="size-4 mr-2 text-primary" /> Daily To-Dos ({reminders.filter((r) => r.enabled).length})
+                  <Bell className="size-4 mr-2 text-primary" /> Tasks ({reminders.filter((r) => r.enabled).length})
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setShowBadgesDialog(true)} className="cursor-pointer">
                   <Trophy className="size-4 mr-2 text-yellow-500" /> Earned Badges ({badges.length})
@@ -1412,12 +1391,12 @@ function Index() {
           )}
         </div>
 
-        {/* Highlighted Daily To-Dos Card Widget */}
+        {/* Highlighted Tasks Card Widget */}
         <div className="border-b p-4 bg-primary/10 border-primary/20">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2 text-sm font-bold text-primary">
               <Bell className="size-4 text-primary animate-pulse" />
-              Daily To-Dos
+              Tasks
               <UIBadge variant="secondary" className="bg-primary/20 text-primary border-primary/30 text-[10px] font-bold">
                 {reminders.filter((r) => r.enabled).length} Active
               </UIBadge>
@@ -1435,7 +1414,7 @@ function Index() {
           {reminders.filter((r) => r.enabled).length === 0 ? (
             <div className="rounded-lg border border-dashed border-primary/30 p-3 text-center bg-background/60">
               <p className="text-xs text-muted-foreground mb-2">
-                No daily to-dos active. Set up recurring daily routines!
+                No tasks active. Set up tasks to track your daily progress!
               </p>
               <Button
                 size="sm"
@@ -1443,7 +1422,7 @@ function Index() {
                 className="h-7 text-xs font-semibold border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
                 onClick={() => setShowRemindersDialog(true)}
               >
-                <Plus className="size-3.5 mr-1" /> Add Daily To-Do
+                <Plus className="size-3.5 mr-1" /> Add Task
               </Button>
             </div>
           ) : (
@@ -1456,11 +1435,11 @@ function Index() {
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-semibold text-xs leading-tight">{r.title}</span>
                         <UIBadge variant="secondary" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] font-bold">
-                          {r.completedCount || 0}x completed
+                          {formatReminderDaysRecord(r.completedCount)}
                         </UIBadge>
                       </div>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        {formatReminderRange(r.startDate, r.endDate, r.startTime, r.endTime)}
+                        {formatReminderRange(r.startDate, r.endDate)}
                       </p>
                     </div>
                     <Button

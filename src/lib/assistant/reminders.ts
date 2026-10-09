@@ -24,24 +24,21 @@ export function formatTime12h(timeStr?: string | null): string {
 
 export function formatReminderRange(
   startDate?: string | null,
-  endDate?: string | null,
-  startTime?: string | null,
-  endTime?: string | null
+  endDate?: string | null
 ): string {
-  const parts: string[] = [];
   if (startDate && endDate) {
-    parts.push(`${startDate} to ${endDate}`);
+    if (startDate === endDate) return `On ${startDate}`;
+    return `${startDate} to ${endDate}`;
   } else if (startDate) {
-    parts.push(`From ${startDate}`);
+    return `From ${startDate}`;
   } else if (endDate) {
-    parts.push(`Until ${endDate}`);
+    return `Until ${endDate}`;
   }
+  return "Daily";
+}
 
-  if (startTime && endTime) {
-    parts.push(`${formatTime12h(startTime)} – ${formatTime12h(endTime)}`);
-  } else if (startTime) {
-    parts.push(`At ${formatTime12h(startTime)}`);
-  }
-
-  return parts.length > 0 ? parts.join(" • ") : "Daily";
+export function formatReminderDaysRecord(completedCount?: number): string {
+  const count = completedCount || 0;
+  if (count === 1) return "1 day completed";
+  return `${count} days completed`;
 }
