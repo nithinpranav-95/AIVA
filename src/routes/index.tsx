@@ -164,6 +164,7 @@ const QUICK = [
   { icon: Mail, label: "Unread emails", prompt: "Summarize my unread emails." },
   { icon: Ticket, label: "Book accepted events", prompt: "Scan my emails for events I've accepted and propose calendar slots for any that are missing." },
   { icon: CalendarDays, label: "My next 7 days", prompt: "Give me my schedule for the next 7 days." },
+  { icon: CalendarPlus, label: "Schedule my tasks", prompt: "Schedule my open tasks into free slots on my Google Calendar. Propose the slots first and wait for my confirmation before booking." },
   { icon: BookOpen, label: "Word of the day", prompt: "Give me today's word of the day with definition and an example. Tell me to take 1 minute to research it before I speak about it for articulation practice." },
   { icon: Mic, label: "Articulation practice", prompt: "Give me a rich vocabulary word for articulation practice. Explain its definition and nuances, and tell me to take 1 minute to research it before I speak about it." },
 ];
