@@ -7,6 +7,7 @@ import {
   BookOpen,
   CalendarDays,
   CalendarPlus,
+  CheckCircle2,
   CheckSquare,
   Clock,
   Cloud,
@@ -219,6 +220,7 @@ function Index() {
   const [offeredBadge, setOfferedBadge] = useState<Badge | null>(null);
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
   const [showRemindersDialog, setShowRemindersDialog] = useState(false);
+  const [showCompletedDialog, setShowCompletedDialog] = useState(false);
   const [isTaskFormExpanded, setIsTaskFormExpanded] = useState(false);
   const [newReminderTitle, setNewReminderTitle] = useState("");
   const [newReminderStartDate, setNewReminderStartDate] = useState(() => getTodayKey());
@@ -955,6 +957,115 @@ function Index() {
         </DialogContent>
       </Dialog>
 
+      {/* Completed To-Dos Archive Dialog */}
+      <Dialog open={showCompletedDialog} onOpenChange={setShowCompletedDialog}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl font-bold">
+              <CheckCircle2 className="size-5 text-emerald-600" /> Completed To-dos ({done.length})
+            </DialogTitle>
+            <DialogDescription>
+              Completed to-dos are archived and safely stored here. Uncheck any to-do to restore it to your active list, or delete permanently.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="max-h-80 overflow-y-auto space-y-2 py-2">
+            {done.length === 0 ? (
+              <div className="py-8 text-center text-sm text-muted-foreground">
+                <CheckCircle2 className="mx-auto size-10 text-muted/40 mb-2" />
+                No completed to-dos yet. Finish a to-do to see it archived here!
+              </div>
+            ) : (
+              done.map((t) => (
+                <div key={t.id} className="flex items-start gap-3 rounded-lg border p-3 bg-muted/30">
+                  <Checkbox
+                    aria-label={`Restore ${t.title}`}
+                    checked={true}
+                    className="mt-0.5"
+                    onCheckedChange={() =>
+                      setTasks((all) =>
+                        all.map((x) =>
+                          x.id === t.id
+                            ? { ...x, done: false, completedAt: null, completedOnTime: null }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium line-through text-muted-foreground">{t.title}</p>
+                    {t.description && (
+                      <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap">{t.description}</p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground mt-1">
+                      {t.completedAt && (
+                        <span>
+                          Completed {new Date(t.completedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                          {t.completedAt.includes("T") && ` at ${new Date(t.completedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
+                        </span>
+                      )}
+                      {t.completedOnTime === true && (
+                        <UIBadge variant="secondary" className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-[10px]">
+                          On time ✓
+                        </UIBadge>
+                      )}
+                      {t.completedOnTime === false && (
+                        <UIBadge variant="secondary" className="bg-amber-500/15 text-amber-600 border-amber-500/30 text-[10px]">
+                          Late
+                        </UIBadge>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-primary cursor-pointer"
+                      onClick={() => {
+                        setShowCompletedDialog(false);
+                        openEditTask(t);
+                      }}
+                      aria-label={`Edit ${t.title}`}
+                      title="Edit to-do"
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-destructive cursor-pointer"
+                      onClick={() => setPendingConfirm({ type: "delete", task: t })}
+                      aria-label={`Delete ${t.title}`}
+                      title="Delete to-do"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <DialogFooter className="flex items-center justify-between sm:justify-between">
+            {done.length > 0 ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+                onClick={() => {
+                  setTasks((all) => all.filter((x) => !x.done));
+                }}
+              >
+                Clear all completed
+              </Button>
+            ) : <div />}
+            <Button variant="outline" onClick={() => setShowCompletedDialog(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Tasks Dialog */}
       <Dialog open={showRemindersDialog} onOpenChange={setShowRemindersDialog}>
         <DialogContent className="sm:max-w-md">
@@ -1281,6 +1392,9 @@ function Index() {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setShowRemindersDialog(true)} className="cursor-pointer">
                   <Bell className="size-4 mr-2 text-primary" /> Tasks ({reminders.filter((r) => r.enabled).length})
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setShowCompletedDialog(true)} className="cursor-pointer">
+                  <CheckCircle2 className="size-4 mr-2 text-emerald-600" /> Completed To-dos ({done.length})
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setShowBadgesDialog(true)} className="cursor-pointer">
                   <Trophy className="size-4 mr-2 text-yellow-500" /> Earned Badges ({badges.length})
@@ -1650,11 +1764,36 @@ function Index() {
                 </UIBadge>
               )}
             </h2>
-            <p className="text-xs text-muted-foreground">
-              {open.length} open · {done.length} done
-            </p>
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span>{open.length} open</span>
+              {done.length > 0 && (
+                <>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCompletedDialog(true)}
+                    className="text-emerald-600 hover:underline font-medium cursor-pointer"
+                    title="View completed to-dos archive"
+                  >
+                    {done.length} completed
+                  </button>
+                </>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-1.5">
+            {done.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowCompletedDialog(true)}
+                className="h-8 gap-1 px-2.5 text-xs font-medium text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/10 cursor-pointer"
+                title="View completed to-dos archive"
+              >
+                <CheckCircle2 className="size-3.5" />
+                <span>{done.length}</span>
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -1763,20 +1902,38 @@ function Index() {
         )}
 
         <ul className="flex-1 space-y-1 overflow-y-auto p-4">
-          {tasks.length === 0 && (
-            <li className="py-6 text-center text-sm text-muted-foreground">
-              Nothing yet. Add one here or ask AIVA.
+          {open.length === 0 && (
+            <li className="py-8 text-center text-sm text-muted-foreground">
+              {done.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="font-semibold text-foreground text-base">All caught up! 🎉</p>
+                  <p className="text-xs text-muted-foreground max-w-xs mx-auto">
+                    You've completed all your to-dos. They are archived and safely stored.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="text-xs h-7 mt-2 cursor-pointer text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/10"
+                    onClick={() => setShowCompletedDialog(true)}
+                  >
+                    <CheckCircle2 className="size-3.5 mr-1" />
+                    View {done.length} completed
+                  </Button>
+                </div>
+              ) : (
+                "Nothing yet. Add one here or ask AIVA."
+              )}
             </li>
           )}
-          {[...open, ...done].map((t) => {
+          {open.map((t) => {
             const timeRemaining = formatTimeRemaining(t.due, t.time, clock);
-            const canMove = !t.done && !t.moved && (!t.due || t.due < getTomorrowDateStr());
+            const canMove = !t.moved && (!t.due || t.due < getTomorrowDateStr());
 
             return (
               <li key={t.id} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-muted">
                 <Checkbox
-                  aria-label={`Mark ${t.title} ${t.done ? "unfinished" : "done"}`}
-                  checked={t.done}
+                  aria-label={`Mark ${t.title} done`}
+                  checked={false}
                   className="mt-0.5"
                   onCheckedChange={(v) =>
                     setTasks((all) =>
@@ -1806,7 +1963,7 @@ function Index() {
                   }
                 />
                 <div className="min-w-0 flex-1">
-                  <p className={t.done ? "text-sm text-muted-foreground line-through" : "text-sm font-medium"}>{t.title}</p>
+                  <p className="text-sm font-medium">{t.title}</p>
                   {t.description && (
                     <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap">{t.description}</p>
                   )}
@@ -1816,16 +1973,6 @@ function Index() {
                         <Clock className="size-3 shrink-0 text-muted-foreground" />
                         {timeRemaining}
                       </span>
-                    )}
-                    {t.done && t.completedOnTime === true && (
-                      <UIBadge variant="secondary" className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-[10px]">
-                        Completed on time ✓
-                      </UIBadge>
-                    )}
-                    {t.done && t.completedOnTime === false && (
-                      <UIBadge variant="secondary" className="bg-amber-500/15 text-amber-600 border-amber-500/30 text-[10px]">
-                        Completed late
-                      </UIBadge>
                     )}
                   </div>
                 </div>
@@ -1863,6 +2010,19 @@ function Index() {
               </li>
             );
           })}
+          {open.length > 0 && done.length > 0 && (
+            <li className="pt-3 pb-1 border-t mt-3 list-none">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowCompletedDialog(true)}
+                className="w-full justify-center text-xs text-muted-foreground hover:text-foreground h-7 gap-1.5 cursor-pointer"
+              >
+                <CheckCircle2 className="size-3.5 text-emerald-600" />
+                <span>View {done.length} completed to-do{done.length === 1 ? "" : "s"}</span>
+              </Button>
+            </li>
+          )}
         </ul>
       </aside>
     </div>
