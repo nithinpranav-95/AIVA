@@ -2,22 +2,31 @@ const GMAIL_URL = "https://connector-gateway.lovable.dev/google_mail/gmail/v1";
 const GMAIL_BATCH_URL = "https://connector-gateway.lovable.dev/google_mail/batch/gmail/v1";
 const CAL_URL = "https://connector-gateway.lovable.dev/google_calendar/calendar/v3";
 
-function keys(connectorKeyName: "GOOGLE_MAIL_API_KEY" | "GOOGLE_CALENDAR_API_KEY") {
+function getAuthHeaders(connectorKeyName: "GOOGLE_MAIL_API_KEY" | "GOOGLE_CALENDAR_API_KEY", providerToken?: string | null) {
+  if (providerToken && !providerToken.includes("your_")) {
+    return { Authorization: `Bearer ${providerToken}` };
+  }
   const lovable = process.env["LOVABLE_API_KEY"];
   const conn = process.env[connectorKeyName];
-  if (!lovable || lovable.includes("your_")) throw new Error("LOVABLE_API_KEY is not configured in .env");
+  if (!lovable || lovable.includes("your_")) throw new Error("LOVABLE_API_KEY or Google OAuth session is required");
   if (!conn || conn.includes("your_")) throw new Error(`${connectorKeyName} is not configured in .env`);
   return { Authorization: `Bearer ${lovable}`, "X-Connection-Api-Key": conn };
 }
 
-async function gw(url: string, key: Parameters<typeof keys>[0], init?: RequestInit) {
-  const res = await fetch(url, {
+async function gw(url: string, key: "GOOGLE_MAIL_API_KEY" | "GOOGLE_CALENDAR_API_KEY", init?: RequestInit, providerToken?: string | null) {
+  const isDirectGoogle = !!(providerToken && !providerToken.includes("your_"));
+  const targetUrl = isDirectGoogle
+    ? url.replace("https://connector-gateway.lovable.dev/google_mail", "https://gmail.googleapis.com")
+         .replace("https://connector-gateway.lovable.dev/google_calendar", "https://www.googleapis.com")
+    : url;
+
+  const res = await fetch(targetUrl, {
     ...init,
-    headers: { ...keys(key), "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    headers: { ...getAuthHeaders(key, providerToken), "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
   if (!res.ok) {
     const body = await res.text();
-    console.error(`Gateway request failed [${res.status}]: ${body}`);
+    console.error(`Google API request failed [${res.status}]: ${body}`);
     throw new Error(`Google request failed [${res.status}]: ${body.slice(0, 500)}`);
   }
   return res.json();
@@ -52,7 +61,7 @@ export async function searchEmails(query: string, maxResults: number): Promise<E
   const body = `${parts}--${boundary}--\r\n`;
   const res = await fetch(GMAIL_BATCH_URL, {
     method: "POST",
-    headers: { ...keys("GOOGLE_MAIL_API_KEY"), "Content-Type": `multipart/mixed; boundary=${boundary}` },
+    headers: { ...getAuthHeaders("GOOGLE_MAIL_API_KEY"), "Content-Type": `multipart/mixed; boundary=${boundary}` },
     body,
   });
   if (!res.ok) {
@@ -166,7 +175,7 @@ export async function createEvent(input: {
 export async function deleteEvent(id: string) {
   const res = await fetch(`${CAL_URL}/calendars/primary/events/${encodeURIComponent(id)}`, {
     method: "DELETE",
-    headers: keys("GOOGLE_CALENDAR_API_KEY"),
+    headers: getAuthHeaders("GOOGLE_CALENDAR_API_KEY"),
   });
   if (!res.ok && res.status !== 410) {
     const t = await res.text();

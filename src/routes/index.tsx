@@ -26,6 +26,7 @@ import {
   Plus,
   RotateCcw,
   Send,
+  ShieldAlert,
   Sun,
   Sunrise,
   Ticket,
@@ -162,13 +163,14 @@ type Recog = {
 };
 
 const QUICK = [
+  { icon: ShieldAlert, label: "Passport & Watchlist", prompt: "Scan my emails for updates from the Passport Authority of India, consulates, visas, or critical authorities, and highlight any required actions." },
+  { icon: Ticket, label: "Scan & Book Events", prompt: "Scan my emails for events, tickets, or bookings I've received, check my calendar, and propose adding any missing ones." },
   { icon: Sunrise, label: "Today's briefing", prompt: "Give me my daily briefing." },
-  { icon: Clock, label: "Screen time today", prompt: "How much screen time do I have today?" },
-  { icon: Newspaper, label: "Top news", prompt: "What are the top news headlines?" },
   { icon: Mail, label: "Unread emails", prompt: "Summarize my unread emails." },
-  { icon: Ticket, label: "Book accepted events", prompt: "Scan my emails for events I've accepted and propose calendar slots for any that are missing." },
   { icon: CalendarDays, label: "My next 7 days", prompt: "Give me my schedule for the next 7 days." },
   { icon: CalendarPlus, label: "Schedule my tasks", prompt: "Schedule my open tasks into free slots on my Google Calendar. Propose the slots first and wait for my confirmation before booking." },
+  { icon: Clock, label: "Screen time today", prompt: "How much screen time do I have today?" },
+  { icon: Newspaper, label: "Top news", prompt: "What are the top news headlines?" },
   { icon: BookOpen, label: "Word of the day", prompt: "Give me today's word of the day with definition and an example. Tell me to take 1 minute to research it before I speak about it for articulation practice." },
   { icon: Mic, label: "Articulation practice", prompt: "Give me a rich vocabulary word for articulation practice. Explain its definition and nuances, and tell me to take 1 minute to research it before I speak about it." },
 ];
