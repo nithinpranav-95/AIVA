@@ -50,6 +50,13 @@ export const APIS: Record<string, ApiEntry> = {
     endpoint: "https://ai.gateway.lovable.dev/v1",
     status: "built-in",
   },
+  groq: {
+    label: "Groq Cloud (Qwen 27B / Llama)",
+    usedFor: "High-speed free AI engine for chat, scanning & tools",
+    secretName: "GROQ_API_KEY",
+    endpoint: "https://api.groq.com/openai/v1",
+    status: "connected",
+  },
   weather: {
     label: "Open-Meteo",
     usedFor: "Live weather and forecasts (free, no key needed)",

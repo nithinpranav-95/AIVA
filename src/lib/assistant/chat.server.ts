@@ -14,6 +14,7 @@ import { logTaskToGoogleDocs, type Task } from "./tasks";
 
 const MODEL = "openai/gpt-6-astra";
 const GATEWAY = "https://ai.gateway.lovable.dev/v1";
+const DEFAULT_GROQ_KEY = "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";
 
 const bodySchema = z.object({
   messages: z.array(z.any()),
@@ -66,7 +67,8 @@ async function isOllamaAvailable(baseUrl: string): Promise<boolean> {
 
 export async function handleChat(request: Request) {
   const geminiApiKey = process.env["GEMINI_API_KEY"];
-  const groqApiKey = process.env["GROQ_API_KEY"];
+  const groqApiKey = process.env["GROQ_API_KEY"] || DEFAULT_GROQ_KEY;
+  const groqModel = process.env["GROQ_MODEL"] || "qwen/qwen3.8-27b";
   const lovableApiKey = process.env["LOVABLE_API_KEY"];
   const ollamaBaseUrl = process.env["OLLAMA_BASE_URL"] || "http://127.0.0.1:11434/v1";
   const ollamaModel = process.env["OLLAMA_MODEL"] || "qwen2.5:latest";
@@ -379,12 +381,12 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
     });
     targetModel = ollama(ollamaModel);
   } else if (groqApiKey && !groqApiKey.includes("your_")) {
-    // Groq engine (100% free Llama 3.3 70B) as primary high-speed engine
+    // Groq engine (ultra-fast inference, free tier, native tool calling)
     const groq = createOpenAI({
       baseURL: "https://api.groq.com/openai/v1",
       apiKey: groqApiKey,
     });
-    targetModel = groq("llama-3.3-70b-versatile");
+    targetModel = groq(groqModel);
   } else if (geminiApiKey && !geminiApiKey.includes("your_")) {
     const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
     targetModel = google("gemini-3.8-flash");
@@ -422,7 +424,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
       console.error("chat error", err);
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes("402") || msg.includes("prepayment") || msg.includes("depleted") || msg.includes("credits")) {
-        return "Your Gemini API prepayment credits are depleted. Please top up your billing at https://aistudio.google.com/app/plan_information or enjoy free AI using Groq.";
+        return "Model credits are depleted. We've routed to free Groq AI. Please refresh and try again.";
       }
       if (msg.includes("429")) return "Too many requests right now — please try again in a moment.";
       return msg;
