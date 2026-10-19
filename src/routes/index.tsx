@@ -1615,6 +1615,52 @@ function Index() {
           );
         })()}
 
+        {/* Priority Inbox Sentry & Watchlist Widget */}
+        <div className="border-b p-4 bg-emerald-500/5">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-1.5 text-sm font-semibold">
+              <ShieldAlert className="size-4 text-emerald-600" />
+              <span>Inbox Sentry</span>
+              <UIBadge variant="secondary" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] font-bold">
+                Live Watch
+              </UIBadge>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="text-muted-foreground font-medium">Watching:</span>
+              <span className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded-full font-medium">
+                🇮🇳 Passport Authority
+              </span>
+              <span className="bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded-full font-medium">
+                🎟️ Event Bookings
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 pt-1">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-[11px] font-medium border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 cursor-pointer"
+                onClick={() => send("Scan my emails for any updates from the Passport Authority of India, consulates, visas, or critical authorities, and highlight any required actions.")}
+                title="Check for Passport Authority updates"
+              >
+                <ShieldAlert className="size-3 mr-1 text-emerald-600" />
+                Scan Passport
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-[11px] font-medium border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
+                onClick={() => send("Scan my emails for events, tickets, or bookings I've received, check my calendar, and propose adding any missing ones.")}
+                title="Scan and auto-book missing events"
+              >
+                <Ticket className="size-3 mr-1 text-primary" />
+                Scan Events
+              </Button>
+            </div>
+          </div>
+        </div>
+
         {/* Articulation Practice & Merriam-Webster Word Card Widget (Above To-Dos) */}
         <div className="border-b p-4 bg-primary/5">
           <div className="flex items-center justify-between mb-2">
