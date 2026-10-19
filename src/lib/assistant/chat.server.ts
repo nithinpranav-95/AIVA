@@ -378,16 +378,16 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
       apiKey: "ollama",
     });
     targetModel = ollama(ollamaModel);
-  } else if (geminiApiKey && !geminiApiKey.includes("your_")) {
-    const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
-    targetModel = google("gemini-3.8-flash");
   } else if (groqApiKey && !groqApiKey.includes("your_")) {
-    // Groq engine (100% free Llama 3.3 70B) as reliable primary/fallback
+    // Groq engine (100% free Llama 3.3 70B) as primary high-speed engine
     const groq = createOpenAI({
       baseURL: "https://api.groq.com/openai/v1",
       apiKey: groqApiKey,
     });
     targetModel = groq("llama-3.3-70b-versatile");
+  } else if (geminiApiKey && !geminiApiKey.includes("your_")) {
+    const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
+    targetModel = google("gemini-3.8-flash");
   } else if (isOllamaLive) {
     // Local Ollama fallback (100% free, local)
     const ollama = createOpenAI({
