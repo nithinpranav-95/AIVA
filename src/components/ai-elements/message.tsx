@@ -29,8 +29,7 @@ import {
   useState,
 } from "react";
 import { Streamdown } from "streamdown";
-import { Renderer } from "@openuidev/react-lang";
-import { aivaLibrary } from "@/lib/aiva-ui-library";
+import { OpenUiBlock } from "./openui-block";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -325,14 +324,6 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
 const streamdownPlugins = { cjk, code, math, mermaid };
 
-function OpenUiRenderer({ code, isStreaming }: { code: string; isStreaming?: boolean }) {
-  return (
-    <div className="my-2.5 rounded-xl border border-border/80 bg-card/60 p-1 shadow-sm">
-      <Renderer library={aivaLibrary} response={code} isStreaming={isStreaming} />
-    </div>
-  );
-}
-
 export const MessageResponse = memo(
   ({ className, ...props }: MessageResponseProps) => {
     const content = typeof props.children === "string" ? props.children : "";
@@ -341,7 +332,7 @@ export const MessageResponse = memo(
     if (content.trim().startsWith("root =")) {
       return (
         <div className={cn("size-full", className)}>
-          <OpenUiRenderer code={content} isStreaming={props.isAnimating} />
+          <OpenUiBlock code={content} isStreaming={props.isAnimating} />
         </div>
       );
     }
@@ -369,7 +360,7 @@ export const MessageResponse = memo(
         <div className={cn("size-full space-y-2", className)}>
           {parts.map((part, idx) =>
             part.type === "openui" ? (
-              <OpenUiRenderer key={idx} code={part.text} isStreaming={props.isAnimating} />
+              <OpenUiBlock key={idx} code={part.text} isStreaming={props.isAnimating} />
             ) : (
               <Streamdown
                 key={idx}

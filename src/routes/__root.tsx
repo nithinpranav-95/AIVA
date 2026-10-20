@@ -52,8 +52,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
         {error && (
-          <pre className="mt-4 max-h-48 overflow-auto rounded-lg border border-destructive/20 bg-destructive/10 p-2.5 text-left font-mono text-xs text-destructive">
-            {error instanceof Error ? error.stack || error.message : String(error)}
+          <pre className="mt-4 max-h-72 overflow-auto rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-left font-mono text-xs text-destructive whitespace-pre-wrap break-all select-all">
+            {error instanceof Error ? `${error.name}: ${error.message}\n\nStack:\n${error.stack}` : String(error)}
           </pre>
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
