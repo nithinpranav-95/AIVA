@@ -1,6 +1,6 @@
 import { createLibrary, defineComponent, useTriggerAction } from "@openuidev/react-lang";
 import { Card, Callout, Button } from "@openuidev/react-ui";
-import { z } from "zod";
+import { z } from "zod/v4";
 import React from "react";
 import { AlertCircle, Calendar, CheckCircle2, ShieldAlert } from "lucide-react";
 
