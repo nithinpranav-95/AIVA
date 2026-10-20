@@ -1,8 +1,43 @@
 import { createLibrary, defineComponent, useTriggerAction } from "@openuidev/react-lang";
-import { Card, Callout, Button } from "@openuidev/react-ui";
 import { z } from "zod/v4";
 import React from "react";
 import { AlertCircle, Calendar, CheckCircle2, ShieldAlert } from "lucide-react";
+
+/**
+ * Container Card Component
+ */
+export const Card = defineComponent({
+  name: "Card",
+  description: "Container card for widgets, actions, and alerts.",
+  props: z.object({
+    children: z.any().describe("Content inside the card"),
+    title: z.string().optional().describe("Optional card header title"),
+  }),
+  component: ({ props }) => (
+    <div className="my-2.5 rounded-2xl border border-border/80 bg-card/85 p-4 shadow-sm backdrop-blur-sm space-y-3">
+      {props.title && <h3 className="font-semibold text-sm text-foreground">{props.title}</h3>}
+      {props.children}
+    </div>
+  ),
+});
+
+/**
+ * Callout Component
+ */
+export const Callout = defineComponent({
+  name: "Callout",
+  description: "Informational callout box with an icon.",
+  props: z.object({
+    text: z.string().describe("Callout message"),
+    variant: z.enum(["info", "warning", "success"]).optional().describe("Visual style"),
+  }),
+  component: ({ props }) => (
+    <div className="my-2 flex items-start gap-2.5 rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 text-xs text-foreground">
+      <AlertCircle className="size-4 text-blue-400 shrink-0 mt-0.5" />
+      <span className="leading-relaxed">{props.text}</span>
+    </div>
+  ),
+});
 
 /**
  * Priority Alert Component
@@ -149,11 +184,10 @@ export const TaskItemCard = defineComponent({
 export const aivaLibrary = createLibrary({
   root: "Card",
   components: [
+    Card,
+    Callout,
     PriorityAlert,
     EventProposalCard,
     TaskItemCard,
-    Card,
-    Callout,
-    Button,
   ],
 });
