@@ -89,7 +89,14 @@ export async function handleChat(request: Request) {
   } catch {
     return Response.json({ error: "Invalid request" }, { status: 400 });
   }
-  const messages = parsed.messages as UIMessage[];
+  const rawMessages = (parsed.messages || []) as any[];
+  const messages: UIMessage[] = rawMessages.map((m: any) => ({
+    ...m,
+    parts:
+      Array.isArray(m.parts) && m.parts.length > 0
+        ? m.parts
+        : [{ type: "text", text: typeof m.content === "string" ? m.content : "" }],
+  }));
   const tz = parsed.timeZone;
   const now = parsed.now ?? new Date().toISOString();
   let tasks: Task[] = [...parsed.tasks];
