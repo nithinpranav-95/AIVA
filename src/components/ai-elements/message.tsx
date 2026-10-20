@@ -29,6 +29,8 @@ import {
   useState,
 } from "react";
 import { Streamdown } from "streamdown";
+import { Renderer } from "@openuidev/react-lang";
+import { aivaLibrary } from "@/lib/aiva-ui-library";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -323,17 +325,77 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
 const streamdownPlugins = { cjk, code, math, mermaid };
 
+function OpenUiRenderer({ code, isStreaming }: { code: string; isStreaming?: boolean }) {
+  return (
+    <div className="my-2.5 rounded-xl border border-border/80 bg-card/60 p-1 shadow-sm">
+      <Renderer library={aivaLibrary} response={code} isStreaming={isStreaming} />
+    </div>
+  );
+}
+
 export const MessageResponse = memo(
-  ({ className, ...props }: MessageResponseProps) => (
-    <Streamdown
-      className={cn(
-        "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-        className
-      )}
-      plugins={streamdownPlugins}
-      {...props}
-    />
-  ),
+  ({ className, ...props }: MessageResponseProps) => {
+    const content = typeof props.children === "string" ? props.children : "";
+
+    // 1. If the entire response is OpenUI Lang (starts with root =)
+    if (content.trim().startsWith("root =")) {
+      return (
+        <div className={cn("size-full", className)}>
+          <OpenUiRenderer code={content} isStreaming={props.isAnimating} />
+        </div>
+      );
+    }
+
+    // 2. If the response contains embedded ```openui or ```openui-lang code blocks
+    const openUiBlockRegex = /```(?:openui|openui-lang)\n([\s\S]*?)```/g;
+    if (openUiBlockRegex.test(content)) {
+      openUiBlockRegex.lastIndex = 0;
+      const parts: Array<{ type: "markdown" | "openui"; text: string }> = [];
+      let lastIndex = 0;
+      let match: RegExpExecArray | null;
+
+      while ((match = openUiBlockRegex.exec(content)) !== null) {
+        if (match.index > lastIndex) {
+          parts.push({ type: "markdown", text: content.slice(lastIndex, match.index) });
+        }
+        parts.push({ type: "openui", text: match[1] });
+        lastIndex = match.index + match[0].length;
+      }
+      if (lastIndex < content.length) {
+        parts.push({ type: "markdown", text: content.slice(lastIndex) });
+      }
+
+      return (
+        <div className={cn("size-full space-y-2", className)}>
+          {parts.map((part, idx) =>
+            part.type === "openui" ? (
+              <OpenUiRenderer key={idx} code={part.text} isStreaming={props.isAnimating} />
+            ) : (
+              <Streamdown
+                key={idx}
+                className="size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+                plugins={streamdownPlugins}
+                {...props}
+              >
+                {part.text}
+              </Streamdown>
+            )
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <Streamdown
+        className={cn(
+          "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+          className
+        )}
+        plugins={streamdownPlugins}
+        {...props}
+      />
+    );
+  },
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
     nextProps.isAnimating === prevProps.isAnimating
