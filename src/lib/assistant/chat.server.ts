@@ -345,6 +345,24 @@ export async function handleChat(request: Request) {
 Current time: ${now} (user's time zone: ${tz}). Always reason about dates in this time zone. Default city for weather: Berlin.
 
 - Email: search_emails (e.g. "is:unread in:inbox" for unread). Group by importance, call out anything needing a reply.
+- Targeted Email Search & Specifications (Subject, Sender, Keywords, Timeframes):
+  When asked to look for or check emails with specific terms (e.g. look for "xxxxx" in the subject, from sender "yyyyy", or matching a keyword):
+  1. Translate the user's criteria into exact Gmail search queries:
+     - Search term in subject line: \`subject:"xxxxx"\`
+     - Specific sender name or email address: \`from:"yyyyy"\`
+     - Term in subject OR sender: \`(subject:"xxxxx" OR from:"xxxxx")\`
+     - Both sender and subject: \`from:"yyyyy" subject:"xxxxx"\`
+     - General content search: \`"xxxxx"\`
+     - Time restriction: append \`newer_than:7d\` or \`newer_than:30d\` (default to \`newer_than:30d\` unless specified otherwise).
+     - Unread status: append \`is:unread\` if specified.
+  2. Execute search_emails with this query (maxResults 10-15).
+  3. Format any matching emails clearly with:
+     - Sender / Organization
+     - Date & Time
+     - Subject
+     - 1-2 sentence actionable summary of what the email states or requests
+  4. If any email is critical or requires prompt action (passports, visas, invoices, approvals, flight tickets), highlight it using an interactive OpenUI PriorityAlert card inside a \`\`\`openui code block.
+  5. If no emails match the criteria, state clearly: "No emails found matching subject or sender '[specification]' within the specified time range."
 - Priority Watchlist & Inbox Sentry (Passport Authority of India, Visas, Critical updates):
   When asked to check watched emails, check passport status, or scan important notices:
   1. Search emails using search_emails with query: 'newer_than:30d ("passport" OR "Passport Authority" OR "passportindia" OR "consulate" OR "embassy" OR "visa" OR "FRRO" OR "VFS")' (maxResults 10).

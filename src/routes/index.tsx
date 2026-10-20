@@ -17,6 +17,7 @@ import {
   CloudSnow,
   CopyX,
   Download,
+  Filter,
   ListTodo,
   Mail,
   Mic,
@@ -25,6 +26,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Send,
   ShieldAlert,
   Sun,
@@ -36,6 +38,7 @@ import {
   User,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -130,6 +133,15 @@ const CHAT_DATE_KEY = "aiva.chatDate.v1";
 const REMINDER_KEY = "aiva.reminders.v1";
 const WORD_KEY = "aiva.wordOfDay.v1";
 const WORD_LOG_KEY = "aiva.wordLog.v1";
+const WATCHLIST_KEY = "aiva.watchlist.v2";
+
+type CustomWatch = {
+  id: string;
+  name: string;
+  term: string;
+  scope: "both" | "subject" | "from";
+  days: number;
+};
 
 type WordLogEntry = { word: string; date: string };
 
@@ -263,6 +275,14 @@ function Index() {
   const [currentWord, setCurrentWord] = useState<string | null>(null);
   const [wordLog, setWordLog] = useState<WordLogEntry[]>([]);
 
+  const [customWatches, setCustomWatches] = useState<CustomWatch[]>([]);
+  const [showEmailFilterDialog, setShowEmailFilterDialog] = useState(false);
+  const [filterQuery, setFilterQuery] = useState("");
+  const [filterScope, setFilterScope] = useState<"both" | "subject" | "from">("both");
+  const [filterDays, setFilterDays] = useState<number>(30);
+  const [filterOnlyUnread, setFilterOnlyUnread] = useState(false);
+  const [saveToWatchlist, setSaveToWatchlist] = useState(true);
+
   const [muted, setMuted] = useState(false);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -322,6 +342,8 @@ function Index() {
       if (st) setScreenTime(JSON.parse(st) as ScreenTimeData);
       const a = localStorage.getItem(APPLIED_KEY);
       if (a) appliedRef.current = new Set(JSON.parse(a) as string[]);
+      const sw = localStorage.getItem(WATCHLIST_KEY);
+      if (sw) setCustomWatches(JSON.parse(sw) as CustomWatch[]);
       setMuted(localStorage.getItem(MUTE_KEY) !== "0");
 
     } catch {
@@ -330,6 +352,11 @@ function Index() {
     setLoaded(true);
     textareaRef.current?.focus();
   }, [setMessages]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    localStorage.setItem(WATCHLIST_KEY, JSON.stringify(customWatches));
+  }, [customWatches, loaded]);
 
   // Local copy for offline use; cross-device sync handled by useCloudSync
   useEffect(() => {
@@ -716,6 +743,49 @@ function Index() {
     textareaRef.current?.focus();
   };
 
+  const runCustomEmailScan = (
+    term: string,
+    scope: "both" | "subject" | "from",
+    days: number,
+    unreadOnly: boolean,
+    savedName?: string
+  ) => {
+    if (!term.trim()) return;
+    const scopeDesc =
+      scope === "subject"
+        ? `in the subject line`
+        : scope === "from"
+        ? `from sender name or email address`
+        : `in the subject line or sender name`;
+    const timeDesc = days > 0 ? `within the last ${days} days` : `all time`;
+    const unreadDesc = unreadOnly ? ` (unread only)` : ``;
+
+    if (saveToWatchlist && !savedName) {
+      const newWatch: CustomWatch = {
+        id: `watch_${Date.now()}`,
+        name: term.trim(),
+        term: term.trim(),
+        scope,
+        days,
+      };
+      setCustomWatches((prev) => [
+        ...prev.filter((w) => w.term.toLowerCase() !== term.trim().toLowerCase()),
+        newWatch,
+      ]);
+    }
+
+    send(
+      `Search my emails for "${term.trim()}" ${scopeDesc} ${timeDesc}${unreadDesc}. Group matching emails with date, sender, and subject, and highlight any required actions or critical deadlines.`
+    );
+    setShowEmailFilterDialog(false);
+    setFilterQuery("");
+  };
+
+  const removeCustomWatch = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCustomWatches((prev) => prev.filter((w) => w.id !== id));
+  };
+
   const addManualTask = (e: FormEvent) => {
     e.preventDefault();
     if (!newTask.trim()) return;
@@ -910,6 +980,111 @@ function Index() {
             </Button>
             <Button onClick={claimBadge} className="bg-yellow-500 text-black hover:bg-yellow-600 font-semibold">
               <Award className="size-4 mr-1.5" /> Claim Badge
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Targeted Email Check & Watchlist Dialog */}
+      <Dialog open={showEmailFilterDialog} onOpenChange={setShowEmailFilterDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold">
+              <ShieldAlert className="size-5 text-emerald-600" />
+              Targeted Email Search & Watchlist
+            </DialogTitle>
+            <DialogDescription>
+              Specify keywords, subject lines, or sender names to inspect in your inbox.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">
+                Search term or phrase
+              </label>
+              <Input
+                placeholder="e.g. Flight, Passport, Amazon, Invoice, Interview"
+                value={filterQuery}
+                onChange={(e) => setFilterQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && filterQuery.trim()) {
+                    runCustomEmailScan(filterQuery, filterScope, filterDays, filterOnlyUnread);
+                  }
+                }}
+                autoFocus
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Matches the exact word, subject line, or sender name you specify.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">
+                  Look in
+                </label>
+                <select
+                  value={filterScope}
+                  onChange={(e) => setFilterScope(e.target.value as any)}
+                  className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-xs shadow-sm focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
+                >
+                  <option value="both">Subject or Sender (Broad)</option>
+                  <option value="subject">Subject line only</option>
+                  <option value="from">Sender name / email only</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">
+                  Time Range
+                </label>
+                <select
+                  value={filterDays}
+                  onChange={(e) => setFilterDays(Number(e.target.value))}
+                  className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-xs shadow-sm focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
+                >
+                  <option value={7}>Last 7 days</option>
+                  <option value={30}>Last 30 days</option>
+                  <option value={90}>Last 90 days</option>
+                  <option value={0}>All time</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t">
+              <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={filterOnlyUnread}
+                  onChange={(e) => setFilterOnlyUnread(e.target.checked)}
+                  className="rounded border-border size-3.5 text-primary focus:ring-primary cursor-pointer"
+                />
+                <span className="font-medium text-foreground">Only look for unread emails</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={saveToWatchlist}
+                  onChange={(e) => setSaveToWatchlist(e.target.checked)}
+                  className="rounded border-border size-3.5 text-primary focus:ring-primary cursor-pointer"
+                />
+                <span className="font-medium text-foreground">Pin to Inbox Sentry Watchlist for 1-click scans</span>
+              </label>
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:justify-end">
+            <Button variant="outline" size="sm" onClick={() => setShowEmailFilterDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={!filterQuery.trim()}
+              onClick={() => runCustomEmailScan(filterQuery, filterScope, filterDays, filterOnlyUnread)}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium cursor-pointer"
+            >
+              <Search className="size-3.5 mr-1.5" />
+              Scan Emails
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1625,18 +1800,57 @@ function Index() {
                 Live Watch
               </UIBadge>
             </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowEmailFilterDialog(true)}
+              className="h-6 px-2 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 cursor-pointer"
+              title="Configure custom email search specifications"
+            >
+              <Filter className="size-3 mr-1" />
+              Custom
+            </Button>
           </div>
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className="text-muted-foreground font-medium">Watching:</span>
-              <span className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded-full font-medium">
+              <button
+                type="button"
+                onClick={() => send("Scan my emails for any updates from the Passport Authority of India, consulates, visas, or critical authorities, and highlight any required actions.")}
+                className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer"
+                title="Scan Passport Authority emails"
+              >
                 🇮🇳 Passport Authority
-              </span>
-              <span className="bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded-full font-medium">
+              </button>
+              <button
+                type="button"
+                onClick={() => send("Scan my emails for events, tickets, or bookings I've received, check my calendar, and propose adding any missing ones.")}
+                className="bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer"
+                title="Scan Event Bookings"
+              >
                 🎟️ Event Bookings
-              </span>
+              </button>
+              {customWatches.map((w) => (
+                <span
+                  key={w.id}
+                  onClick={() => runCustomEmailScan(w.term, w.scope, w.days, false, w.name)}
+                  className="group inline-flex items-center gap-1 bg-secondary/80 hover:bg-secondary text-foreground border border-border px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer"
+                  title={`Scan for "${w.term}" (${w.scope === "subject" ? "subject line" : w.scope === "from" ? "sender" : "subject or sender"})`}
+                >
+                  <Search className="size-2.5 text-muted-foreground" />
+                  <span>{w.name}</span>
+                  <button
+                    type="button"
+                    onClick={(e) => removeCustomWatch(w.id, e)}
+                    className="opacity-50 hover:opacity-100 hover:text-destructive transition-opacity ml-0.5"
+                    title="Remove from watchlist"
+                  >
+                    <X className="size-2.5" />
+                  </button>
+                </span>
+              ))}
             </div>
-            <div className="grid grid-cols-2 gap-1.5 pt-1">
+            <div className="grid grid-cols-3 gap-1.5 pt-1">
               <Button
                 variant="outline"
                 size="sm"
@@ -1645,7 +1859,7 @@ function Index() {
                 title="Check for Passport Authority updates"
               >
                 <ShieldAlert className="size-3 mr-1 text-emerald-600" />
-                Scan Passport
+                Passport
               </Button>
               <Button
                 variant="outline"
@@ -1655,7 +1869,17 @@ function Index() {
                 title="Scan and auto-book missing events"
               >
                 <Ticket className="size-3 mr-1 text-primary" />
-                Scan Events
+                Events
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-[11px] font-medium border-border text-foreground hover:bg-accent cursor-pointer"
+                onClick={() => setShowEmailFilterDialog(true)}
+                title="Targeted scan with subject or sender specifications"
+              >
+                <Filter className="size-3 mr-1 text-muted-foreground" />
+                Search...
               </Button>
             </div>
           </div>
