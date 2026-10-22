@@ -14,7 +14,8 @@ import { logTaskToGoogleDocs, type Task } from "./tasks";
 
 const MODEL = "openai/gpt-6-astra";
 const GATEWAY = "https://ai.gateway.lovable.dev/v1";
-const DEFAULT_GROQ_KEY = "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";
+// Groq on_demand tier caps output at 1000 tokens/minute; without a cap Groq reserves ~1.5k and rejects the call.
+const GROQ_MAX_OUTPUT_TOKENS = 800;
 
 const bodySchema = z.object({
   messages: z.array(z.any()),
@@ -68,7 +69,7 @@ async function isOllamaAvailable(baseUrl: string): Promise<boolean> {
 
 export async function handleChat(request: Request) {
   const geminiApiKey = process.env["GEMINI_API_KEY"];
-  const groqApiKey = process.env["GROQ_API_KEY"] || DEFAULT_GROQ_KEY;
+  const groqApiKey = process.env["GROQ_API_KEY"];
   const groqModel = process.env["GROQ_MODEL"] || "qwen/qwen3.8-27b";
   const lovableApiKey = process.env["LOVABLE_API_KEY"];
   const ollamaBaseUrl = process.env["OLLAMA_BASE_URL"] || "http://127.0.0.1:11434/v1";
@@ -413,6 +414,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
 
   let targetModel: any;
   let runIdFetch: any = null;
+  let maxOutputTokens: number | undefined;
 
   if (useOllama && isOllamaLive) {
     const ollama = createOpenAI({
@@ -432,6 +434,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
       apiKey: groqApiKey,
     });
     targetModel = groq(groqModel);
+    maxOutputTokens = GROQ_MAX_OUTPUT_TOKENS;
   } else if (isOllamaLive) {
     // Local Ollama fallback (100% free, local)
     const ollama = createOpenAI({
@@ -456,6 +459,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
     messages: await convertToModelMessages(messages.length > 25 ? messages.slice(-25) : messages),
     tools: allTools,
     stopWhen: isStepCount(12),
+    ...(maxOutputTokens ? { maxOutputTokens } : {}),
     abortSignal: request.signal,
   });
 
