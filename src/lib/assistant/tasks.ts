@@ -9,6 +9,7 @@ export type Task = {
   createdAt: string;
   completedAt?: string | null | undefined;
   completedOnTime?: boolean | null | undefined;
+  important?: boolean | null | undefined;
 };
 
 export function formatTimeRemaining(due?: string | null, time?: string | null, now = new Date()): string | null {
@@ -164,10 +165,11 @@ export async function logTaskToGoogleDocs(task: Task) {
       : "Completed late"
     : "Pending";
 
+  const titleWithPriority = task.important ? `[IMPORTANT] ${task.title}` : task.title;
   const record = {
     date: task.due || task.createdAt.slice(0, 10),
     time: task.time || "N/A",
-    title: task.description ? `${task.title} (${task.description})` : task.title,
+    title: task.description ? `${titleWithPriority} (${task.description})` : titleWithPriority,
     status: statusLabel,
     completedAt: task.completedAt ? new Date(task.completedAt).toLocaleString() : "N/A",
   };

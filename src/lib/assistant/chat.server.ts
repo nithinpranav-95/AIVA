@@ -31,6 +31,7 @@ const bodySchema = z.object({
         createdAt: z.string(),
         completedAt: z.string().nullable().optional(),
         completedOnTime: z.boolean().nullable().optional(),
+        important: z.boolean().nullable().optional(),
       }),
     )
     .default([]),
@@ -166,6 +167,7 @@ export async function handleChat(request: Request) {
             description: z.string().nullable().optional().describe("Optional detailed task description"),
             due: z.string().nullable().optional().describe("YYYY-MM-DD or null"),
             time: z.string().nullable().optional().describe("Time like '14:30' or '09:00 AM' or null"),
+            important: z.boolean().nullable().optional().describe("Whether this task is marked as important or high priority"),
           }),
         ),
       }),
@@ -177,6 +179,7 @@ export async function handleChat(request: Request) {
           due: i.due ?? null,
           time: i.time ?? null,
           done: false,
+          important: i.important ?? false,
           createdAt: new Date().toISOString(),
         }));
         tasks = [...tasks, ...added];
@@ -193,8 +196,9 @@ export async function handleChat(request: Request) {
         due: z.string().nullable().optional(),
         time: z.string().nullable().optional(),
         moved: z.boolean().nullable().optional(),
+        important: z.boolean().nullable().optional(),
       }),
-      execute: async ({ id, done, title, description, due, time, moved }) => {
+      execute: async ({ id, done, title, description, due, time, moved, important }) => {
         if (!tasks.some((t) => t.id === id)) throw new Error("Task not found");
         const nowDate = new Date();
         const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
@@ -222,6 +226,7 @@ export async function handleChat(request: Request) {
             due: nextDue,
             time: nextTime,
             moved: moved !== undefined ? moved : t.moved,
+            important: important !== undefined ? (important ?? false) : t.important,
             completedAt,
             completedOnTime,
           };
@@ -354,7 +359,7 @@ Current time: ${now} (user's time zone: ${tz}). Always reason about dates in thi
      - Both sender and subject: \`from:"yyyyy" subject:"xxxxx"\`
      - General content search: \`"xxxxx"\`
      - Time restriction: append \`newer_than:7d\` or \`newer_than:30d\` (default to \`newer_than:30d\` unless specified otherwise).
-     - Unread status: append \`is:unread\` if specified.
+     - Unread status: ONLY append \`is:unread\` if the user explicitly requested "unread" emails. Never append \`is:unread\` if the user did not say unread, so that all matching emails (both read and unread) are returned.
   2. Execute search_emails with this query (maxResults 10-15).
   3. Format any matching emails clearly with:
      - Sender / Organization
@@ -390,13 +395,13 @@ Current time: ${now} (user's time zone: ${tz}). Always reason about dates in thi
 - Delete/cancel: find the event with list_calendar_events, confirm which one, then delete_calendar_event.
 - Double bookings: list the next 14 days, find overlapping or duplicate events (same title & time), present them, and delete only the ones the user approves.
 - Weekly schedule: list the next 7 days and give a day-by-day agenda, flagging conflicts.
-- Schedule tasks onto calendar: take open (done=false) tasks, prioritising overdue then earliest due. Call list_calendar_events ONCE for today (from now) through the next 7 days, find free gaps within 09:00-18:00 that don't overlap events, and assign each task a slot (default 30 min, or 60 min if it sounds big; use the task's own date/time if set and free; before its due date when possible). Present a numbered list "Task — day, start–end" and ask "Shall I book all, or which numbers?". Only after the user confirms, call book_calendar_slot for each approved one (summary = task title, description = task description) and report what was booked. Never book without confirmation.
+- Schedule tasks onto calendar: take open (done=false) tasks, prioritising important tasks, then overdue, then earliest due. Call list_calendar_events ONCE for today (from now) through the next 7 days, find free gaps within 09:00-18:00 that don't overlap events, and assign each task a slot (default 30 min, or 60 min if it sounds big; use the task's own date/time if set and free; before its due date when possible). Present a numbered list "Task — day, start–end" and ask "Shall I book all, or which numbers?". Only after the user confirms, call book_calendar_slot for each approved one (summary = task title, description = task description) and report what was booked. Never book without confirmation.
 - Weather: get_weather. Always present temperature with a clear, large number (e.g. 24°C) and a sun / weather picture icon (☀️ / 🌤️ / ⛅) based on temperature and conditions.
 - News: get_news. Word of the day: get_word_of_the_day (explain meaning and an example).
 - Daily briefing: weather, word of the day, today's events, unread emails, top 5 headlines, open tasks.
 - Week summary: this week's events, recent emails (newer_than:7d) and tasks.
 - Tasks & Daily Routines: ${remindersContext}. Track how many days the user completes these tasks.
-- Tasks & Google Docs/Sheets Logging: manage with task tools. Current list: ${JSON.stringify(tasks)}. Tasks include clear date and time. When tasks are marked done, record whether they were "Completed on time" (if completed on/before deadline) vs "Completed late", and log them with clear date and time.
+- Tasks & Google Docs/Sheets Logging: manage with task tools. Tasks can be marked important (important: true) to flag high priority. Current list: ${JSON.stringify(tasks)}. Tasks include clear date and time. When tasks are marked done, record whether they were "Completed on time" (if completed on/before deadline) vs "Completed late", and log them with clear date and time.
 - AIVA Stressed State: AIVA is stressed ONLY if a task passes its deadline without completion (overdue). If tasks are unfinished but NOT past their deadline, AIVA stays calm and ready.
 - Active Screen Time: AIVA actively measures in-app session screen time. Tracked screen time today: ${parsed.screenTimeToday || "0s"}. If asked about screen time, state this tracked active duration and explain that browser security limits tracking to active session time within AIVA.
 - To-do check-ins: when asked, or at the end of a briefing, ask about open tasks one short question each ("Did you finish X?"), prioritising overdue ones. When the user says done, call update_task with done=true; if not, offer to set a new due date or time.
@@ -415,6 +420,11 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
       apiKey: "ollama",
     });
     targetModel = ollama(ollamaModel);
+  } else if (geminiApiKey && !geminiApiKey.includes("your_")) {
+    // Google Gemini (huge context window, 1M+ tokens, no 7k token rate limit)
+    const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
+    const geminiModel = process.env["GEMINI_MODEL"] || "gemini-3.8-flash";
+    targetModel = google(geminiModel);
   } else if (groqApiKey && !groqApiKey.includes("your_")) {
     // Groq engine (ultra-fast inference, free tier, native tool calling)
     const groq = createOpenAI({
@@ -422,9 +432,6 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
       apiKey: groqApiKey,
     });
     targetModel = groq(groqModel);
-  } else if (geminiApiKey && !geminiApiKey.includes("your_")) {
-    const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
-    targetModel = google("gemini-3.8-flash");
   } else if (isOllamaLive) {
     // Local Ollama fallback (100% free, local)
     const ollama = createOpenAI({
@@ -446,7 +453,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
   const result = streamText({
     model: targetModel,
     system,
-    messages: await convertToModelMessages(messages),
+    messages: await convertToModelMessages(messages.length > 25 ? messages.slice(-25) : messages),
     tools: allTools,
     stopWhen: isStepCount(12),
     abortSignal: request.signal,

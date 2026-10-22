@@ -29,6 +29,7 @@ import {
   Search,
   Send,
   ShieldAlert,
+  Star,
   Sun,
   Sunrise,
   Ticket,
@@ -235,7 +236,7 @@ function Index() {
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
   const [showRemindersDialog, setShowRemindersDialog] = useState(false);
   const [showCompletedDialog, setShowCompletedDialog] = useState(false);
-  const [isTaskFormExpanded, setIsTaskFormExpanded] = useState(false);
+  const [isTaskFormExpanded, setIsTaskFormExpanded] = useState(true);
   const [newReminderTitle, setNewReminderTitle] = useState("");
   const [newReminderStartDate, setNewReminderStartDate] = useState(() => getTodayKey());
   const [newReminderEndDate, setNewReminderEndDate] = useState(() => getTodayKey());
@@ -244,6 +245,7 @@ function Index() {
   const [newTaskDesc, setNewTaskDesc] = useState("");
   const [newTaskDue, setNewTaskDue] = useState("");
   const [newTaskTime, setNewTaskTime] = useState("");
+  const [newTaskImportant, setNewTaskImportant] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<{
     type: "move" | "delete" | "batch_move";
     task?: Task;
@@ -254,6 +256,7 @@ function Index() {
   const [editDesc, setEditDesc] = useState("");
   const [editDue, setEditDue] = useState("");
   const [editTime, setEditTime] = useState("");
+  const [editImportant, setEditImportant] = useState(false);
 
   const [editingReminder, setEditingReminder] = useState<DailyReminder | null>(null);
   const [editRemTitle, setEditRemTitle] = useState("");
@@ -798,6 +801,7 @@ function Index() {
         done: false,
         due: newTaskDue.trim() || null,
         time: newTaskTime.trim() || null,
+        important: newTaskImportant,
         createdAt: new Date().toISOString(),
       },
     ]);
@@ -805,6 +809,7 @@ function Index() {
     setNewTaskDesc("");
     setNewTaskDue("");
     setNewTaskTime("");
+    setNewTaskImportant(false);
   };
 
   const addDailyReminder = (e: FormEvent) => {
@@ -862,12 +867,20 @@ function Index() {
     );
   };
 
+  const toggleTaskImportant = (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setTasks((all) =>
+      all.map((t) => (t.id === id ? { ...t, important: !t.important } : t))
+    );
+  };
+
   const openEditTask = (t: Task) => {
     setEditingTask(t);
     setEditTitle(t.title);
     setEditDesc(t.description || "");
     setEditDue(t.due || "");
     setEditTime(t.time || "");
+    setEditImportant(!!t.important);
   };
 
   const saveEditedTask = (e: FormEvent) => {
@@ -882,6 +895,7 @@ function Index() {
               description: editDesc.trim() || null,
               due: editDue.trim() || null,
               time: editTime.trim() || null,
+              important: editImportant,
             }
           : t,
       ),
@@ -1181,6 +1195,11 @@ function Index() {
                           {t.completedAt.includes("T") && ` at ${new Date(t.completedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
                         </span>
                       )}
+                      {t.important && (
+                        <UIBadge variant="secondary" className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 text-[10px] gap-0.5 font-medium">
+                          <Star className="size-2.5 fill-amber-400 text-amber-500" /> Important
+                        </UIBadge>
+                      )}
                       {t.completedOnTime === true && (
                         <UIBadge variant="secondary" className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-[10px]">
                           On time ✓
@@ -1460,6 +1479,24 @@ function Index() {
                   className="h-9 text-sm"
                 />
               </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1 pb-1">
+              <span className="text-xs font-semibold text-muted-foreground">Priority / Importance</span>
+              <Button
+                type="button"
+                variant={editImportant ? "secondary" : "outline"}
+                size="sm"
+                onClick={() => setEditImportant((prev) => !prev)}
+                className={`h-8 px-3 text-xs font-medium cursor-pointer transition-colors gap-1.5 ${
+                  editImportant
+                    ? "bg-amber-500/15 border-amber-500/40 text-amber-600 dark:text-amber-400 font-semibold hover:bg-amber-500/25"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Star className={`size-3.5 ${editImportant ? "fill-amber-400 text-amber-500" : ""}`} />
+                <span>{editImportant ? "Marked as Important" : "Mark as Important"}</span>
+              </Button>
             </div>
 
             <DialogFooter className="pt-2 gap-2">
@@ -2144,6 +2181,21 @@ function Index() {
                 className="h-9 text-sm"
                 autoFocus
               />
+              <Button
+                type="button"
+                variant={newTaskImportant ? "secondary" : "outline"}
+                size="icon"
+                className={`h-9 w-9 shrink-0 cursor-pointer transition-colors ${
+                  newTaskImportant
+                    ? "bg-amber-500/20 border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/30"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+                onClick={() => setNewTaskImportant((prev) => !prev)}
+                title={newTaskImportant ? "Marked as Important (Click to unmark)" : "Mark as Important"}
+                aria-label="Toggle important status"
+              >
+                <Star className={`size-4 ${newTaskImportant ? "fill-amber-400 text-amber-500" : ""}`} />
+              </Button>
               <Button type="submit" size="icon" className="h-9 w-9 shrink-0 cursor-pointer" aria-label="Add task" disabled={!newTask.trim()}>
                 <Plus className="size-4" />
               </Button>
@@ -2154,7 +2206,7 @@ function Index() {
               placeholder="Add description (optional)…"
               className="h-7 text-xs"
             />
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <Input
                 type="date"
                 value={newTaskDue}
@@ -2169,6 +2221,21 @@ function Index() {
                 className="h-7 text-xs flex-1"
                 title="Time (optional)"
               />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setNewTaskImportant((prev) => !prev)}
+                className={`h-7 px-2 text-xs font-medium cursor-pointer transition-colors gap-1 ${
+                  newTaskImportant
+                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 font-semibold hover:bg-amber-500/25"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+                title="Toggle priority: Mark this task as important"
+              >
+                <Star className={`size-3 ${newTaskImportant ? "fill-amber-400 text-amber-500" : ""}`} />
+                <span>{newTaskImportant ? "Important ★" : "Important?"}</span>
+              </Button>
             </div>
           </form>
         )}
@@ -2235,7 +2302,18 @@ function Index() {
                   }
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{t.title}</p>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <p className="text-sm font-medium">{t.title}</p>
+                    {t.important && (
+                      <UIBadge
+                        variant="secondary"
+                        className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 text-[10px] px-1.5 py-0 h-4 gap-0.5 font-semibold shrink-0"
+                      >
+                        <Star className="size-2.5 fill-amber-400 text-amber-500" />
+                        Important
+                      </UIBadge>
+                    )}
+                  </div>
                   {t.description && (
                     <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap">{t.description}</p>
                   )}
@@ -2248,7 +2326,20 @@ function Index() {
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100 shrink-0">
+                <div className="flex items-center gap-1 transition shrink-0">
+                  <button
+                    type="button"
+                    aria-label={t.important ? "Unmark important" : "Mark as important"}
+                    title={t.important ? "Unmark important" : "Mark as important"}
+                    className={`p-1 rounded transition-colors cursor-pointer ${
+                      t.important
+                        ? "text-amber-500 opacity-100 hover:text-amber-600"
+                        : "text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-amber-500"
+                    }`}
+                    onClick={(e) => toggleTaskImportant(t.id, e)}
+                  >
+                    <Star className={`size-4 ${t.important ? "fill-amber-400" : ""}`} />
+                  </button>
                   <button
                     type="button"
                     aria-label="Edit task"
