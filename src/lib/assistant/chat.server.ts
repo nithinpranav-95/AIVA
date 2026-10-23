@@ -15,7 +15,7 @@ import { logTaskToGoogleDocs, type Task } from "./tasks";
 const MODEL = "openai/gpt-6-astra";
 const GATEWAY = "https://ai.gateway.lovable.dev/v1";
 // Groq on_demand tier caps output at 1000 tokens/minute; without a cap Groq reserves ~1.5k and rejects the call.
-const GROQ_MAX_OUTPUT_TOKENS = 800;
+const GROQ_MAX_OUTPUT_TOKENS = 400;
 
 const bodySchema = z.object({
   messages: z.array(z.any()),
@@ -472,7 +472,9 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
       if (msg.includes("402") || msg.includes("prepayment") || msg.includes("depleted") || msg.includes("credits")) {
         return "Model credits are depleted. We've routed to free Groq AI. Please refresh and try again.";
       }
-      if (msg.includes("429")) return "Too many requests right now — please try again in a moment.";
+      if (msg.includes("429") || msg.includes("OTPM") || msg.includes("ITPM") || msg.includes("Request too large")) {
+        return "Groq free-tier rate limit reached. Please wait a moment, or add GEMINI_API_KEY to your Vercel Environment Variables for unlimited context.";
+      }
       return msg;
     },
   });
