@@ -16,6 +16,9 @@ const MODEL = "openai/gpt-6-astra";
 const GATEWAY = "https://ai.gateway.lovable.dev/v1";
 // Groq on_demand tier caps output at 1000 tokens/minute; without a cap Groq reserves ~1.5k and rejects the call.
 const GROQ_MAX_OUTPUT_TOKENS = 400;
+// Groq on_demand tier also caps input at 7000 tokens/minute, so send less history and fewer emails.
+const GROQ_HISTORY_MESSAGES = 6;
+const GROQ_MAX_EMAILS = 5;
 
 const bodySchema = z.object({
   messages: z.array(z.any()),
@@ -102,6 +105,8 @@ export async function handleChat(request: Request) {
   const tz = parsed.timeZone;
   const now = parsed.now ?? new Date().toISOString();
   let tasks: Task[] = [...parsed.tasks];
+  // Set once the model is chosen; tools read it when they run.
+  let usingGroq = false;
 
   const tools = {
     search_emails: tool({
@@ -113,7 +118,7 @@ export async function handleChat(request: Request) {
       }),
       execute: async ({ query, maxResults }) => {
         try {
-          return { emails: await searchEmails(query, maxResults) };
+          return { emails: await searchEmails(query, usingGroq ? Math.min(maxResults, GROQ_MAX_EMAILS) : maxResults) };
         } catch (err: any) {
           console.error("search_emails error:", err);
           return { emails: [], error: err?.message || "Failed to search emails. Google Mail integration might be missing credentials." };
@@ -435,6 +440,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
     });
     targetModel = groq(groqModel);
     maxOutputTokens = GROQ_MAX_OUTPUT_TOKENS;
+    usingGroq = true;
   } else if (isOllamaLive) {
     // Local Ollama fallback (100% free, local)
     const ollama = createOpenAI({
@@ -456,7 +462,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
   const result = streamText({
     model: targetModel,
     system,
-    messages: await convertToModelMessages(messages.length > 25 ? messages.slice(-25) : messages),
+    messages: await convertToModelMessages(messages.slice(usingGroq ? -GROQ_HISTORY_MESSAGES : -25)),
     tools: allTools,
     stopWhen: isStepCount(12),
     ...(maxOutputTokens ? { maxOutputTokens } : {}),
