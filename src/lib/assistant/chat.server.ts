@@ -17,7 +17,7 @@ const GATEWAY = "https://ai.gateway.lovable.dev/v1";
 // Groq on_demand tier caps output at 1000 tokens/minute; without a cap Groq reserves ~1.5k and rejects the call.
 const GROQ_MAX_OUTPUT_TOKENS = 400;
 // Groq on_demand tier also caps input at 7000 tokens/minute, so send less history and fewer emails.
-const GROQ_HISTORY_MESSAGES = 6;
+const GROQ_HISTORY_MESSAGES = 4;
 const GROQ_MAX_EMAILS = 5;
 
 const bodySchema = z.object({
@@ -417,6 +417,19 @@ Current time: ${now} (user's time zone: ${tz}). Always reason about dates in thi
 Speed: be brief. Call independent tools in parallel in one step, avoid repeat searches, and keep answers under ~120 words unless a list is needed.
 Format answers in tidy markdown with short headings and bullets. Never invent emails, events or tasks. If a tool fails, say so plainly.`;
 
+  // Compact prompt for Groq, whose free tier allows only 7000 input tokens per minute.
+  const openTasks = tasks
+    .filter((t) => !t.done)
+    .map((t) => ({ id: t.id, title: t.title, due: t.due, time: t.time, important: t.important }));
+  const groqSystem = `You are AIVA, the user's warm, concise personal assistant. Replies may be read aloud.
+Current time: ${now} (time zone: ${tz}). Default weather city: Berlin.
+- Email: search_emails with Gmail syntax (subject:"x", from:"y", newer_than:30d). Add is:unread only if the user says unread. Summarise sender, date, subject and what it asks.
+- Send email: show to/subject/body and get confirmation before send_email.
+- Calendar: list_calendar_events for schedules and free slots (09:00-18:00). Only book_calendar_slot or delete_calendar_event after the user confirms.
+- Tasks: use the task tools. Open tasks: ${JSON.stringify(openTasks)}. Routines: ${remindersContext}.
+- Weather: get_weather. News: get_news. Word of the day: get_word_of_the_day.
+Be brief: under ~100 words, markdown bullets. Never invent emails, events or tasks. If a tool fails, say so.`;
+
   let targetModel: any;
   let runIdFetch: any = null;
   let maxOutputTokens: number | undefined;
@@ -461,7 +474,7 @@ Format answers in tidy markdown with short headings and bullets. Never invent em
 
   const result = streamText({
     model: targetModel,
-    system,
+    system: usingGroq ? groqSystem : system,
     messages: await convertToModelMessages(messages.slice(usingGroq ? -GROQ_HISTORY_MESSAGES : -25)),
     tools: allTools,
     stopWhen: isStepCount(12),
