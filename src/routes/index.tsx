@@ -294,6 +294,7 @@ function Index() {
   const [recordText, setRecordText] = useState("");
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [lastPractice, setLastPractice] = useState<PracticeEntry | null>(null);
+  const [practiceInDoc, setPracticeInDoc] = useState(false);
   const recordingRef = useRef(false);
 
   const [customWatches, setCustomWatches] = useState<CustomWatch[]>([]);
@@ -794,6 +795,15 @@ function Index() {
         return next;
       });
       setLastPractice(entry);
+      // Also append it to the Google Doc when one is connected on the server
+      fetch("/api/practice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ word, speech, date: `${entry.date} ${entry.time}` }),
+      })
+        .then((res) => res.json() as Promise<{ sentToDoc?: boolean }>)
+        .then((data) => setPracticeInDoc(!!data.sentToDoc))
+        .catch(() => setPracticeInDoc(false));
     };
 
     const listen = () => {
@@ -832,6 +842,7 @@ function Index() {
     recordingRef.current = true;
     setErrorText(null);
     setLastPractice(null);
+    setPracticeInDoc(false);
     setRecordText("");
     setRecordSeconds(0);
     setRecording(true);
@@ -2130,7 +2141,7 @@ function Index() {
                 <div className="mt-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 text-xs">
                   <p className="flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
                     <CheckCircle2 className="size-3.5" />
-                    Saved to your journal · {lastPractice.date} {lastPractice.time}
+                    Saved to your journal{practiceInDoc ? " and Google Doc" : ""} · {lastPractice.date} {lastPractice.time}
                   </p>
                   <p className="mt-1 max-h-28 overflow-y-auto break-words">{lastPractice.speech}</p>
                   <Button

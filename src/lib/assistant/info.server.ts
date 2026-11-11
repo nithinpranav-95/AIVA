@@ -146,6 +146,8 @@ export type ArticulationEntry = {
   speechText: string;
   definition?: string;
   feedback?: string;
+  /** Local date and time of the speech, e.g. "2026-11-11 14:05"; defaults to now (UTC) */
+  date?: string;
 };
 
 export async function logArticulationPractice(data: ArticulationEntry) {
@@ -153,7 +155,8 @@ export async function logArticulationPractice(data: ArticulationEntry) {
   const path = await import("path");
 
   const now = new Date();
-  const dateStr = now.toISOString().replace("T", " ").slice(0, 19);
+  const dateStr = data.date || now.toISOString().replace("T", " ").slice(0, 19);
+  let sentToDoc = false;
 
   const entryText = `
 ==================================================
@@ -182,11 +185,12 @@ ${data.feedback || "Saved successfully."}
 
   if (webhookUrl) {
     try {
-      await fetch(webhookUrl, {
+      const res = await fetch(webhookUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "articulation_practice", date: dateStr, ...data }),
+        body: JSON.stringify({ type: "articulation_practice", ...data, date: dateStr }),
       });
+      sentToDoc = res.ok;
     } catch (e) {
       console.error("Webhook error logging articulation practice:", e);
     }
@@ -215,5 +219,6 @@ ${data.feedback || "Saved successfully."}
     file: "Articulation_Practice.doc",
     path: filePath,
     savedAt: dateStr,
+    sentToDoc,
   };
 }
