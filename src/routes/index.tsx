@@ -134,6 +134,7 @@ const CHAT_DATE_KEY = "aiva.chatDate.v1";
 const REMINDER_KEY = "aiva.reminders.v1";
 const WORD_KEY = "aiva.wordOfDay.v1";
 const WORD_LOG_KEY = "aiva.wordLog.v1";
+const PRACTICE_LOG_KEY = "aiva.practiceLog.v1";
 const WATCHLIST_KEY = "aiva.watchlist.v2";
 
 type CustomWatch = {
@@ -145,6 +146,17 @@ type CustomWatch = {
 };
 
 type WordLogEntry = { word: string; date: string };
+
+// One recorded articulation speech, kept in the word journal
+type PracticeEntry = { id: string; date: string; time: string; word: string; speech: string; seconds: number };
+
+function escapeHtml(s: string) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function formatDuration(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
 
 type Mood = "idle" | "listening" | "thinking" | "speaking" | "error" | "stressed";
 
@@ -170,7 +182,7 @@ type Recog = {
   continuous: boolean;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e: { error?: string }) => void) | null;
   start: () => void;
   stop: () => void;
 };
@@ -277,6 +289,12 @@ function Index() {
   const [researchActive, setResearchActive] = useState(false);
   const [currentWord, setCurrentWord] = useState<string | null>(null);
   const [wordLog, setWordLog] = useState<WordLogEntry[]>([]);
+  const [practiceLog, setPracticeLog] = useState<PracticeEntry[]>([]);
+  const [recording, setRecording] = useState(false);
+  const [recordText, setRecordText] = useState("");
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [lastPractice, setLastPractice] = useState<PracticeEntry | null>(null);
+  const recordingRef = useRef(false);
 
   const [customWatches, setCustomWatches] = useState<CustomWatch[]>([]);
   const [showEmailFilterDialog, setShowEmailFilterDialog] = useState(false);
@@ -341,6 +359,8 @@ function Index() {
       }
       const wl = localStorage.getItem(WORD_LOG_KEY);
       if (wl) setWordLog(JSON.parse(wl) as WordLogEntry[]);
+      const pl = localStorage.getItem(PRACTICE_LOG_KEY);
+      if (pl) setPracticeLog(JSON.parse(pl) as PracticeEntry[]);
       const st = localStorage.getItem(SCREENTIME_KEY);
       if (st) setScreenTime(JSON.parse(st) as ScreenTimeData);
       const a = localStorage.getItem(APPLIED_KEY);
@@ -389,16 +409,33 @@ function Index() {
   }, [currentWord, loaded]);
 
   const downloadWordLog = () => {
-    const lines = [
-      "AIVA — Word of the Day Journal",
-      "",
-      ...wordLog.map((e) => `${e.date} — ${e.word}`),
-    ];
-    const blob = new Blob([lines.join("\n")], { type: "text/plain" });
+    // Word opens an HTML file saved as .doc, so no document library is needed
+    const dates = Array.from(new Set([...wordLog.map((e) => e.date), ...practiceLog.map((e) => e.date)])).sort().reverse();
+    const days = dates.map((date) => {
+      const heading = new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      });
+      const word = wordLog.find((e) => e.date === date)?.word;
+      const speeches = practiceLog.filter((e) => e.date === date);
+      const body = speeches.length
+        ? speeches
+            .map(
+              (e) =>
+                `<p><b>${escapeHtml(e.word)}</b> — spoken at ${e.time} (${formatDuration(e.seconds)})</p><p>${escapeHtml(e.speech)}</p>`,
+            )
+            .join("")
+        : "<p><i>No speech recorded.</i></p>";
+      return `<h2>${escapeHtml(heading)}</h2>${word ? `<p>Word of the day: <b>${escapeHtml(word)}</b></p>` : ""}${body}`;
+    });
+    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>AIVA Word of the Day Journal</title></head><body style="font-family:Calibri,Arial,sans-serif"><h1>AIVA — Word of the Day Journal</h1>${days.join("")}</body></html>`;
+    const blob = new Blob(["﻿", html], { type: "application/msword" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "aiva-word-journal.txt";
+    a.download = "AIVA-Word-Journal.doc";
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -677,6 +714,7 @@ function Index() {
   };
 
   const toggleMic = () => {
+    if (recording) return;
     if (listening) {
       recogRef.current?.stop();
       return;
@@ -711,6 +749,105 @@ function Index() {
     setListening(true);
     r.start();
   };
+
+  // Record a full articulation speech: keeps listening through pauses until stopped, then saves it to the journal
+  const startRecording = () => {
+    if (recordingRef.current) return;
+    const word = currentWord;
+    if (!word) return;
+    const w = window as unknown as { SpeechRecognition?: new () => Recog; webkitSpeechRecognition?: new () => Recog };
+    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Ctor) {
+      setErrorText("Voice recording isn't supported in this browser. Try Chrome or Edge.");
+      return;
+    }
+    if (listening) recogRef.current?.stop();
+    window.speechSynthesis?.cancel();
+    stopVoice();
+    const startedAt = Date.now();
+    let committed = "";
+    let blocked = false;
+
+    const finish = () => {
+      setRecording(false);
+      const speech = committed.trim();
+      if (!speech) {
+        setErrorText(
+          blocked
+            ? "AIVA can't use your microphone. Allow microphone access for this site and try again."
+            : "I didn't catch any speech, so nothing was saved. Try recording again.",
+        );
+        return;
+      }
+      const now = new Date();
+      const entry: PracticeEntry = {
+        id: crypto.randomUUID(),
+        date: getTodayKey(),
+        time: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`,
+        word,
+        speech,
+        seconds: Math.round((Date.now() - startedAt) / 1000),
+      };
+      setPracticeLog((prev) => {
+        const next = [...prev, entry];
+        localStorage.setItem(PRACTICE_LOG_KEY, JSON.stringify(next));
+        return next;
+      });
+      setLastPractice(entry);
+    };
+
+    const listen = () => {
+      const r = new Ctor();
+      r.lang = navigator.language || "en-US";
+      r.interimResults = true;
+      r.continuous = true;
+      let sessionFinal = "";
+      r.onresult = (e) => {
+        let finals = "";
+        let interim = "";
+        for (let i = 0; i < e.results.length; i++) {
+          const res = e.results[i]!;
+          if (res.isFinal) finals += `${res[0]?.transcript ?? ""} `;
+          else interim += res[0]?.transcript ?? "";
+        }
+        sessionFinal = finals;
+        setRecordText(`${committed}${finals}${interim}`);
+      };
+      r.onerror = (e) => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") blocked = true;
+      };
+      r.onend = () => {
+        committed += sessionFinal;
+        // The browser ends a session after a pause; keep going until the user stops
+        if (recordingRef.current && !blocked) listen();
+        else {
+          recordingRef.current = false;
+          finish();
+        }
+      };
+      recogRef.current = r;
+      r.start();
+    };
+
+    recordingRef.current = true;
+    setErrorText(null);
+    setLastPractice(null);
+    setRecordText("");
+    setRecordSeconds(0);
+    setRecording(true);
+    listen();
+  };
+
+  const stopRecording = () => {
+    recordingRef.current = false;
+    recogRef.current?.stop();
+  };
+
+  useEffect(() => {
+    if (!recording) return;
+    const interval = window.setInterval(() => setRecordSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(interval);
+  }, [recording]);
 
   const mood: Mood = listening
     ? "listening"
@@ -1647,13 +1784,19 @@ function Index() {
             </div>
             <div className="flex items-center gap-2">
               {researchTimer > 0 ? (
-                <Button size="sm" onClick={() => { setResearchTimer(0); setResearchActive(false); if (!listening) toggleMic(); }} className="h-8 text-xs font-semibold">
+                <Button size="sm" onClick={() => { setResearchTimer(0); setResearchActive(false); startRecording(); }} className="h-8 text-xs font-semibold">
                   Ready to Speak Now
                 </Button>
+              ) : recording ? (
+                <Button size="sm" variant="destructive" onClick={stopRecording} className="h-8 text-xs font-semibold">
+                  <MicOff className="size-3.5 mr-1" />
+                  Stop & Save ({formatDuration(recordSeconds)})
+                </Button>
               ) : (
-                <UIBadge variant="secondary" className="bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-xs font-bold animate-bounce">
-                  Time's Up! Speak Your Articulation Response
-                </UIBadge>
+                <Button size="sm" onClick={startRecording} className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
+                  <Mic className="size-3.5 mr-1" />
+                  Time's Up! Record Your Speech
+                </Button>
               )}
               <Button variant="ghost" size="sm" onClick={() => { setResearchTimer(null); setResearchActive(false); }} className="h-8 text-xs">
                 Dismiss
@@ -1930,16 +2073,16 @@ function Index() {
               Articulation Practice
             </div>
             <div className="flex items-center gap-1">
-              {wordLog.length > 0 && (
+              {(wordLog.length > 0 || practiceLog.length > 0) && (
                 <Button
                   variant="ghost"
                   size="sm"
                   className="h-7 px-2 text-[11px] font-medium hover:text-primary cursor-pointer"
                   onClick={downloadWordLog}
-                  title="Download your word journal"
+                  title="Download your word journal as a Word document"
                 >
                   <Download className="size-3.5 mr-1" />
-                  Journal ({wordLog.length})
+                  Journal ({practiceLog.length} {practiceLog.length === 1 ? "speech" : "speeches"})
                 </Button>
               )}
               <Button
@@ -1959,7 +2102,7 @@ function Index() {
                 <span className="font-bold text-base text-primary">{currentWord}</span>
                 <UIBadge variant="secondary" className="text-[10px] bg-primary/10 text-primary border-primary/20">Merriam-Webster</UIBadge>
               </div>
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 flex flex-wrap gap-2">
                 <Button
                   size="sm"
                   onClick={() => start1MinResearch(currentWord)}
@@ -1968,7 +2111,43 @@ function Index() {
                   <Clock className="size-3.5 mr-1" />
                   {researchTimer !== null ? `${researchTimer}s Research` : "Start 1-Min Research"}
                 </Button>
+                <Button
+                  size="sm"
+                  variant={recording ? "destructive" : "outline"}
+                  onClick={recording ? stopRecording : startRecording}
+                  className="h-8 flex-1 text-xs font-semibold cursor-pointer"
+                >
+                  {recording ? <MicOff className="size-3.5 mr-1" /> : <Mic className="size-3.5 mr-1" />}
+                  {recording ? `Stop & Save (${formatDuration(recordSeconds)})` : "Record My Speech"}
+                </Button>
               </div>
+              {recording && (
+                <p role="status" aria-live="polite" className="mt-2 max-h-28 overflow-y-auto rounded-md border bg-background p-2 text-xs">
+                  {recordText || "Listening… start speaking."}
+                </p>
+              )}
+              {!recording && lastPractice && (
+                <div className="mt-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 text-xs">
+                  <p className="flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="size-3.5" />
+                    Saved to your journal · {lastPractice.date} {lastPractice.time}
+                  </p>
+                  <p className="mt-1 max-h-28 overflow-y-auto break-words">{lastPractice.speech}</p>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    className="mt-1 h-7 px-2 text-[11px] font-medium hover:text-primary cursor-pointer"
+                    onClick={() =>
+                      send(
+                        `Here is my articulation practice speech on the word "${lastPractice.word}". Give me brief feedback on clarity, word usage and structure:\n\n${lastPractice.speech}`,
+                      )
+                    }
+                  >
+                    Get AIVA's feedback
+                  </Button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="rounded-lg border border-dashed p-3 text-center bg-background/50">
