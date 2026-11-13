@@ -19,6 +19,24 @@ const GROQ_MAX_OUTPUT_TOKENS = 400;
 // Groq on_demand tier also caps input at 7000 tokens/minute, so send less history and fewer emails.
 const GROQ_HISTORY_MESSAGES = 4;
 const GROQ_MAX_EMAILS = 5;
+const GROQ_MAX_EVENTS = 12;
+const GROQ_SNIPPET_CHARS = 140;
+const GROQ_HISTORY_TEXT_CHARS = 500;
+
+// Earlier turns keep only their text: stored tool results (email lists, calendars) are what blew the limit.
+function leanHistory(messages: UIMessage[]): UIMessage[] {
+  const recent = messages.slice(-GROQ_HISTORY_MESSAGES);
+  const last = recent.pop();
+  const earlier = recent
+    .map((m) => ({
+      ...m,
+      parts: m.parts
+        .filter((p) => p.type === "text")
+        .map((p) => (p.type === "text" ? { ...p, text: p.text.slice(0, GROQ_HISTORY_TEXT_CHARS) } : p)),
+    }))
+    .filter((m) => m.parts.some((p) => p.type === "text" && p.text.trim()));
+  return last ? [...earlier, last] : earlier;
+}
 
 const bodySchema = z.object({
   messages: z.array(z.any()),
@@ -118,7 +136,9 @@ export async function handleChat(request: Request) {
       }),
       execute: async ({ query, maxResults }) => {
         try {
-          return { emails: await searchEmails(query, usingGroq ? Math.min(maxResults, GROQ_MAX_EMAILS) : maxResults) };
+          if (!usingGroq) return { emails: await searchEmails(query, maxResults) };
+          const emails = await searchEmails(query, Math.min(maxResults, GROQ_MAX_EMAILS));
+          return { emails: emails.map((e) => ({ ...e, snippet: e.snippet.slice(0, GROQ_SNIPPET_CHARS) })) };
         } catch (err: any) {
           console.error("search_emails error:", err);
           return { emails: [], error: err?.message || "Failed to search emails. Google Mail integration might be missing credentials." };
@@ -133,7 +153,8 @@ export async function handleChat(request: Request) {
       }),
       execute: async ({ timeMin, timeMax }) => {
         try {
-          return { events: await listEvents(timeMin, timeMax, tz) };
+          const events = await listEvents(timeMin, timeMax, tz);
+          return { events: usingGroq ? events.slice(0, GROQ_MAX_EVENTS) : events };
         } catch (err: any) {
           console.error("list_calendar_events error:", err);
           return { events: [], error: err?.message || "Failed to list calendar events. Google Calendar integration might be missing credentials." };
@@ -301,7 +322,9 @@ export async function handleChat(request: Request) {
       inputSchema: z.object({ limit: z.number().describe("1-15") }),
       execute: async ({ limit }) => {
         try {
-          return { headlines: await getNews(limit) };
+          if (!usingGroq) return { headlines: await getNews(limit) };
+          const headlines = await getNews(Math.min(limit, GROQ_MAX_EMAILS));
+          return { headlines: headlines.map((h) => ({ ...h, description: h.description.slice(0, GROQ_SNIPPET_CHARS) })) };
         } catch (err: any) {
           console.error("get_news error:", err);
           return { headlines: [], error: err?.message || "Failed to fetch news." };
@@ -475,7 +498,7 @@ Be brief: under ~100 words, markdown bullets. Never invent emails, events or tas
   const result = streamText({
     model: targetModel,
     system: usingGroq ? groqSystem : system,
-    messages: await convertToModelMessages(messages.slice(usingGroq ? -GROQ_HISTORY_MESSAGES : -25)),
+    messages: await convertToModelMessages(usingGroq ? leanHistory(messages) : messages.slice(-25)),
     tools: allTools,
     stopWhen: isStepCount(12),
     ...(maxOutputTokens ? { maxOutputTokens } : {}),
