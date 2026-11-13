@@ -31,6 +31,4 @@ dist-ssr
 *.sln
 *.sw?
 
-# Local secrets
-.env
 Articulation_Practice.doc
