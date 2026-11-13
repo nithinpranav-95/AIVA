@@ -117,7 +117,7 @@ export const EventProposalCard = defineComponent({
           disabled={booked}
           onClick={() => {
             setBooked(true);
-            triggerAction("Book to Calendar", { title: props.title, time: props.datetime, location: props.location });
+            triggerAction(`Book to Calendar: ${props.title} at ${props.datetime}${props.location ? ` (${props.location})` : ""}`);
           }}
           className={`shrink-0 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all ${
             booked
@@ -156,7 +156,7 @@ export const TaskItemCard = defineComponent({
             onClick={() => {
               const next = !isDone;
               setIsDone(next);
-              triggerAction("Toggle Task", { title: props.title, done: next });
+              triggerAction(`${next ? "Mark done" : "Mark not done"}: ${props.title}`);
             }}
             className={`size-4 rounded border flex items-center justify-center transition-colors ${
               isDone ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/40 hover:border-primary"
