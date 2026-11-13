@@ -51,7 +51,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         <p className="mt-2 text-sm text-muted-foreground">
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
-        {error && (
+        {error != null && (
           <pre className="mt-4 max-h-72 overflow-auto rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-left font-mono text-xs text-destructive whitespace-pre-wrap break-all select-all">
             {error instanceof Error ? `${error.name}: ${error.message}\n\nStack:\n${error.stack}` : String(error)}
           </pre>

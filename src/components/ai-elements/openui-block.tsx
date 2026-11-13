@@ -14,7 +14,7 @@ const LazyRenderer = React.lazy(async () => {
   ]);
   return {
     default: ({ code, isStreaming }: { code: string; isStreaming?: boolean }) => (
-      <Renderer library={aivaLibrary} response={code} isStreaming={isStreaming} />
+      <Renderer library={aivaLibrary} response={code} isStreaming={isStreaming ?? false} />
     ),
   };
 });
@@ -30,10 +30,10 @@ class OpenUiErrorBoundary extends React.Component<
   static getDerivedStateFromError() {
     return { hasError: true };
   }
-  componentDidCatch(error: any) {
+  override componentDidCatch(error: any) {
     console.warn("[OpenUI] Render error, falling back to clean block:", error);
   }
-  render() {
+  override render() {
     if (this.state.hasError) {
       return this.props.fallback;
     }
@@ -52,7 +52,7 @@ export function OpenUiBlock({ code, isStreaming }: { code: string; isStreaming?:
     <OpenUiErrorBoundary fallback={fallback}>
       <Suspense fallback={<div className="my-2 h-16 animate-pulse rounded-xl bg-muted/40" />}>
         <div className="my-2.5 rounded-xl border border-border/80 bg-card/60 p-1 shadow-sm">
-          <LazyRenderer code={code} isStreaming={isStreaming} />
+          <LazyRenderer code={code} isStreaming={isStreaming ?? false} />
         </div>
       </Suspense>
     </OpenUiErrorBoundary>

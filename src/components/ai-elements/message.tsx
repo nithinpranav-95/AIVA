@@ -331,7 +331,7 @@ export const MessageResponse = memo(
     if (content.trim().startsWith("root =")) {
       return (
         <div className={cn("size-full", className)}>
-          <OpenUiBlock code={content} isStreaming={props.isAnimating} />
+          <OpenUiBlock code={content} isStreaming={props.isAnimating ?? false} />
         </div>
       );
     }
@@ -348,7 +348,7 @@ export const MessageResponse = memo(
         if (match.index > lastIndex) {
           parts.push({ type: "markdown", text: content.slice(lastIndex, match.index) });
         }
-        parts.push({ type: "openui", text: match[1] });
+        parts.push({ type: "openui", text: match[1] ?? "" });
         lastIndex = match.index + match[0].length;
       }
       if (lastIndex < content.length) {
@@ -359,7 +359,7 @@ export const MessageResponse = memo(
         <div className={cn("size-full space-y-2", className)}>
           {parts.map((part, idx) =>
             part.type === "openui" ? (
-              <OpenUiBlock key={idx} code={part.text} isStreaming={props.isAnimating} />
+              <OpenUiBlock key={idx} code={part.text} isStreaming={props.isAnimating ?? false} />
             ) : (
               <Streamdown
                 key={idx}
