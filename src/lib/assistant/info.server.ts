@@ -151,9 +151,6 @@ export type ArticulationEntry = {
 };
 
 export async function logArticulationPractice(data: ArticulationEntry) {
-  const fs = await import("fs");
-  const path = await import("path");
-
   const now = new Date();
   const dateStr = data.date || now.toISOString().replace("T", " ").slice(0, 19);
   let sentToDoc = false;
@@ -172,8 +169,12 @@ ${data.feedback || "Saved successfully."}
 ==================================================
 `;
 
-  const filePath = path.join(process.cwd(), "Articulation_Practice.doc");
+  // Hosted runtimes have no writable disk (or no fs at all); the local file is a best-effort copy
+  let filePath = "Articulation_Practice.doc";
   try {
+    const fs = await import("fs");
+    const path = await import("path");
+    filePath = path.join(process.cwd(), "Articulation_Practice.doc");
     fs.appendFileSync(filePath, entryText, "utf8");
   } catch (err) {
     console.error("Failed to append to Articulation_Practice.doc:", err);
