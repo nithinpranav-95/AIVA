@@ -512,7 +512,7 @@ Be brief: under ~100 words, markdown bullets. Never invent emails, events or tas
       console.error("chat error", err);
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes("402") || msg.includes("prepayment") || msg.includes("depleted") || msg.includes("credits")) {
-        return "Model credits are depleted. We've routed to free Groq AI. Please refresh and try again.";
+        return "AIVA's built-in AI credits have run out. Add a GEMINI_API_KEY (or GROQ_API_KEY) secret to the project, publish again, and retry.";
       }
       if (msg.includes("429") || msg.includes("OTPM") || msg.includes("ITPM") || msg.includes("Request too large")) {
         return "Groq free-tier rate limit reached. Please wait a moment, or add GEMINI_API_KEY to your Vercel Environment Variables for unlimited context.";
