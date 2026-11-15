@@ -154,6 +154,27 @@ function escapeHtml(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+// Short two-note chime, quiet enough not to drown out the speaker
+function playChime() {
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return;
+  const ctx = new Ctor();
+  [880, 1175].forEach((freq, i) => {
+    const start = ctx.currentTime + i * 0.18;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.15, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + 0.32);
+  });
+  window.setTimeout(() => void ctx.close(), 1000);
+}
+
 function formatDuration(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
@@ -859,6 +880,11 @@ function Index() {
     const interval = window.setInterval(() => setRecordSeconds((s) => s + 1), 1000);
     return () => window.clearInterval(interval);
   }, [recording]);
+
+  // Chime once when the speech reaches one minute
+  useEffect(() => {
+    if (recording && recordSeconds === 60) playChime();
+  }, [recording, recordSeconds]);
 
   const mood: Mood = listening
     ? "listening"
