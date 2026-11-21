@@ -1108,7 +1108,7 @@ function Index() {
     textareaRef.current?.focus();
   };
 
-  const [chatOpen, setChatOpen] = useState(true);
+  const [chatOpen, setChatOpen] = useState(false);
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done);
   const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
@@ -1117,7 +1117,7 @@ function Index() {
   if (!chatOpen) {
     return (
       <div className="relative flex h-dvh w-full flex-col items-center justify-center overflow-hidden p-6 text-center">
-        <div className="absolute top-6 flex items-center gap-2 rounded-full border bg-background/80 px-4 py-2 text-sm shadow-sm backdrop-blur">
+        <div className="absolute top-6 flex max-w-[calc(100%-3rem)] flex-wrap items-center justify-center gap-2 rounded-full border bg-background/80 px-4 py-2 text-sm shadow-sm backdrop-blur">
           <Clock className="size-4 text-primary" />
           <span className="font-medium">Active Screen Time Today:</span>
           <UIBadge variant="secondary">{todayScreenTime}</UIBadge>
@@ -1128,12 +1128,10 @@ function Index() {
           type="button"
           aria-label="Talk to AIVA"
           onClick={() => setChatOpen(true)}
-          className="flex h-[80vmin] w-[80vmin] cursor-pointer items-center justify-center p-0 hover:bg-transparent"
+          className="flex size-[min(80vmin,calc(100dvh-10rem))] cursor-pointer items-center justify-center p-0 hover:bg-transparent"
         >
           <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="h-full w-full" />
         </Button>
-
-        <p className="mt-4 text-sm text-muted-foreground">Click mascot to open AIVA Dashboard & To-dos</p>
       </div>
     );
   }
