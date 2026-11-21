@@ -1109,7 +1109,11 @@ function Index() {
   };
 
   const [chatOpen, setChatOpen] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(false);
+  const assistantRef = useRef<HTMLElement>(null);
+  const focusAssistant = () => {
+    assistantRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    textareaRef.current?.focus({ preventScroll: true });
+  };
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done);
   const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
@@ -1150,7 +1154,7 @@ function Index() {
           </div>
         </div>
         <Button variant="outline" className="gap-2" disabled={busy} onClick={() => {
-          setAssistantOpen(true);
+          focusAssistant();
           send("Schedule my open tasks into free slots on my Google Calendar. Propose the slots first and wait for my confirmation before booking.");
         }}>
           <CalendarPlus className="size-4" /> Schedule my tasks
@@ -1757,238 +1761,8 @@ function Index() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={assistantOpen} onOpenChange={setAssistantOpen}>
-        <DialogContent className="flex h-[calc(100dvh-2rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-          <DialogTitle className="sr-only">Talk to AIVA</DialogTitle>
-          <DialogDescription className="sr-only">Your conversation with AIVA</DialogDescription>
-      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <header className="flex items-center justify-between border-b py-3 pl-5 pr-12">
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" className="size-14 p-0" type="button" aria-label="Back to Planner Mode" title="Back to Planner Mode" onClick={() => setAssistantOpen(false)}>
-              <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-14" />
-            </Button>
-            <div>
-              <h1 className="text-xl font-semibold leading-tight">AIVA</h1>
-              <p className="text-xs text-muted-foreground" aria-live="polite">
-                {moodLabel} · {today}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {speaking && (
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={stopVoice}
-                className="h-8 gap-1.5 animate-pulse text-xs font-semibold"
-                aria-label="Stop agent voice"
-              >
-                <VolumeX className="size-3.5" /> Stop Voice
-              </Button>
-            )}
-            <Button variant="ghost" size="icon" onClick={toggleMute} aria-label={muted ? "Turn voice on" : "Mute voice"} title={muted ? "Unmute agent voice" : "Mute agent voice"}>
-              {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Profile & Reminders menu" title="Profile & Reminders">
-                  <User className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel>Profile & Settings</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => setShowRemindersDialog(true)} className="cursor-pointer">
-                  <Bell className="size-4 mr-2 text-primary" /> Tasks ({reminders.filter((r) => r.enabled).length})
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setShowCompletedDialog(true)} className="cursor-pointer">
-                  <CheckCircle2 className="size-4 mr-2 text-emerald-600" /> Completed To-dos ({done.length})
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setShowBadgesDialog(true)} className="cursor-pointer">
-                  <Trophy className="size-4 mr-2 text-yellow-500" /> Earned Badges ({badges.length})
-                </DropdownMenuItem>
-                {messages.length > 0 && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={resetChat} className="cursor-pointer text-destructive focus:text-destructive">
-                      <RotateCcw className="size-4 mr-2" /> Clear history
-                    </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </header>
-
-        {accountability.meltdown && (
-          <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3 border-b border-destructive/30 bg-destructive/10 px-5 py-3">
-            <TriangleAlert className="size-5 shrink-0 text-destructive" />
-            <div className="min-w-0 flex-1 text-sm">
-              <p className="font-semibold text-destructive">{accountability.overdue.length} overdue task(s) past deadline · AIVA is stressed</p>
-              <p className="break-words">{accountability.overdue[0]?.title} — finished, or still pending?</p>
-            </div>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => send("Check in on my overdue tasks past their deadline. Ask whether I've finished each task, one at a time. If not, ask for a realistic next step or new due date.")}>Check in</Button>
-          </div>
-        )}
-
-        {researchTimer !== null && (
-          <div role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/30 bg-primary/10 px-5 py-3">
-            <div className="flex items-center gap-2 text-sm">
-              <Clock className="size-4 text-primary animate-pulse" />
-              <span className="font-semibold text-primary">1-Minute Word Research:</span>
-              <span className="font-mono text-lg font-extrabold text-primary">{researchTimer}s</span>
-              {currentWord && <UIBadge variant="secondary" className="font-semibold bg-background">{currentWord}</UIBadge>}
-            </div>
-            <div className="flex items-center gap-2">
-              {researchTimer > 0 ? (
-                <Button size="sm" onClick={() => { setResearchTimer(0); setResearchActive(false); startRecording(); }} className="h-8 text-xs font-semibold">
-                  Ready to Speak Now
-                </Button>
-              ) : recording ? (
-                <Button size="sm" variant="destructive" onClick={stopRecording} className="h-8 text-xs font-semibold">
-                  <MicOff className="size-3.5 mr-1" />
-                  Stop & Save ({formatDuration(recordSeconds)})
-                </Button>
-              ) : (
-                <Button size="sm" onClick={startRecording} className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
-                  <Mic className="size-3.5 mr-1" />
-                  Time's Up! Record Your Speech
-                </Button>
-              )}
-              <Button variant="ghost" size="sm" onClick={() => { setResearchTimer(null); setResearchActive(false); }} className="h-8 text-xs">
-                Dismiss
-              </Button>
-            </div>
-          </div>
-        )}
-
-        <Conversation className="min-h-0 flex-1">
-          <ConversationContent className="mx-auto w-full max-w-3xl">
-            {messages.length === 0 ? (
-              <div className="flex flex-col items-center gap-6 py-10 text-center">
-                <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-36" />
-                <div>
-                  <h2 className="text-3xl font-semibold">Good to see you.</h2>
-                  <p className="mt-2 text-muted-foreground">
-                    Talk or type. I can handle your email and calendar, brief you on weather and news, and track your to-dos.
-                  </p>
-                </div>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {QUICK.map((q) => (
-                    <Button key={q.label} variant="outline" className="rounded-full" onClick={() => send(q.prompt)}>
-                      <q.icon className="size-4 text-primary" /> {q.label}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              messages.map((m) => (
-                <Message key={m.id} from={m.role}>
-                  <MessageContent>
-                    {m.parts.map((part, i) => {
-                      if (part.type === "text") {
-                        return m.role === "user" ? (
-                          <p key={i} className="whitespace-pre-wrap">{part.text}</p>
-                        ) : (
-                          <div key={i} className="space-y-1">
-                            <MessageResponse>{part.text}</MessageResponse>
-                            <div className="flex items-center gap-1.5 pt-0.5">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-6 px-2 text-[11px] text-muted-foreground hover:text-primary hover:bg-primary/10 gap-1 rounded-full cursor-pointer"
-                                onClick={() => speakText(part.text)}
-                                title="Click to listen to this response"
-                              >
-                                <Volume2 className="size-3" /> Listen
-                              </Button>
-                            </div>
-                          </div>
-                        );
-                      }
-                      if (part.type.startsWith("tool-")) {
-                        const p = part as ToolPart & { type: `tool-${string}` };
-                        const meta = TOOL_META[part.type.slice(5)];
-                        return (
-                          <Tool key={i} defaultOpen={false}>
-                            <ToolHeader
-                              type={p.type as never}
-                              state={p.state}
-                              title={meta?.label ?? part.type.slice(5)}
-                            />
-                            <ToolContent>
-                              <ToolInput input={p.input} />
-                              <ToolOutput output={p.output} errorText={p.errorText} />
-                            </ToolContent>
-                          </Tool>
-                        );
-                      }
-                      return null;
-                    })}
-                  </MessageContent>
-                </Message>
-              ))
-            )}
-            {status === "submitted" && (
-              <Message from="assistant">
-                <MessageContent>
-                  <Shimmer>Thinking…</Shimmer>
-                </MessageContent>
-              </Message>
-            )}
-            {errorText && (
-              <p className="rounded-lg border border-destructive/40 px-4 py-3 text-sm text-destructive">{errorText}</p>
-            )}
-          </ConversationContent>
-          <ConversationScrollButton />
-        </Conversation>
-
-        <div className="border-t p-4">
-          <div className="mx-auto max-w-3xl">
-            {messages.length > 0 && (
-              <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
-                {QUICK.map((q) => (
-                  <Button
-                    key={q.label}
-                    variant="secondary"
-                    size="sm"
-                    className="shrink-0 rounded-full"
-                    disabled={busy}
-                    onClick={() => send(q.prompt)}
-                  >
-                    <q.icon className="size-3.5" /> {q.label}
-                  </Button>
-                ))}
-              </div>
-            )}
-            <PromptInput onSubmit={({ text }) => send(text)}>
-              <PromptInputTextarea
-                ref={textareaRef}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask AIVA anything — or tap the mic"
-              />
-              <PromptInputFooter className="justify-end gap-2">
-                <Button
-                  type="button"
-                  variant={listening ? "default" : "ghost"}
-                  size="icon"
-                  onClick={toggleMic}
-                  aria-label={listening ? "Stop listening" : "Speak to AIVA"}
-                >
-                  {listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
-                </Button>
-                <PromptInputSubmit status={status} onStop={stop} disabled={!busy && !input.trim()} />
-              </PromptInputFooter>
-            </PromptInput>
-          </div>
-        </div>
-      </main>
-        </DialogContent>
-      </Dialog>
-
-      <aside aria-label="Planner" className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <div className="order-1 min-w-0 lg:col-span-2">
+      <aside aria-label="Planner" className="flex min-w-0 flex-col gap-6">
+        <div className="min-w-0">
         {/* Weather Card Widget with Live Real-Time Weather */}
         {(() => {
           const IconComp = getWeatherIcon(weatherData?.now.condition);
@@ -2225,8 +1999,233 @@ function Index() {
         </div>
 
         </div>
+        <div className="grid min-w-0 items-start gap-6 md:grid-cols-2">
+      <main ref={assistantRef} aria-label="Chat with AIVA" className="flex h-[48rem] min-h-0 min-w-0 scroll-mt-4 flex-col overflow-hidden border bg-background md:sticky md:top-4">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" className="size-14 p-0" type="button" aria-label="Focus chat" title="Focus chat" onClick={focusAssistant}>
+              <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-14" />
+            </Button>
+            <div>
+              <h2 className="text-xl font-semibold leading-tight">AIVA Chat</h2>
+              <p className="text-xs text-muted-foreground" aria-live="polite">
+                {moodLabel} · {today}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {speaking && (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={stopVoice}
+                className="h-8 gap-1.5 animate-pulse text-xs font-semibold"
+                aria-label="Stop agent voice"
+              >
+                <VolumeX className="size-3.5" /> Stop Voice
+              </Button>
+            )}
+            <Button variant="ghost" size="icon" onClick={toggleMute} aria-label={muted ? "Turn voice on" : "Mute voice"} title={muted ? "Unmute agent voice" : "Mute agent voice"}>
+              {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Profile & Reminders menu" title="Profile & Reminders">
+                  <User className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel>Profile & Settings</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => setShowRemindersDialog(true)} className="cursor-pointer">
+                  <Bell className="size-4 mr-2 text-primary" /> Tasks ({reminders.filter((r) => r.enabled).length})
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setShowCompletedDialog(true)} className="cursor-pointer">
+                  <CheckCircle2 className="size-4 mr-2 text-emerald-600" /> Completed To-dos ({done.length})
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setShowBadgesDialog(true)} className="cursor-pointer">
+                  <Trophy className="size-4 mr-2 text-yellow-500" /> Earned Badges ({badges.length})
+                </DropdownMenuItem>
+                {messages.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={resetChat} className="cursor-pointer text-destructive focus:text-destructive">
+                      <RotateCcw className="size-4 mr-2" /> Clear history
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </header>
+
+        {accountability.meltdown && (
+          <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3 border-b border-destructive/30 bg-destructive/10 px-5 py-3">
+            <TriangleAlert className="size-5 shrink-0 text-destructive" />
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-semibold text-destructive">{accountability.overdue.length} overdue task(s) past deadline · AIVA is stressed</p>
+              <p className="break-words">{accountability.overdue[0]?.title} — finished, or still pending?</p>
+            </div>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => send("Check in on my overdue tasks past their deadline. Ask whether I've finished each task, one at a time. If not, ask for a realistic next step or new due date.")}>Check in</Button>
+          </div>
+        )}
+
+        {researchTimer !== null && (
+          <div role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/30 bg-primary/10 px-5 py-3">
+            <div className="flex items-center gap-2 text-sm">
+              <Clock className="size-4 text-primary animate-pulse" />
+              <span className="font-semibold text-primary">1-Minute Word Research:</span>
+              <span className="font-mono text-lg font-extrabold text-primary">{researchTimer}s</span>
+              {currentWord && <UIBadge variant="secondary" className="font-semibold bg-background">{currentWord}</UIBadge>}
+            </div>
+            <div className="flex items-center gap-2">
+              {researchTimer > 0 ? (
+                <Button size="sm" onClick={() => { setResearchTimer(0); setResearchActive(false); startRecording(); }} className="h-8 text-xs font-semibold">
+                  Ready to Speak Now
+                </Button>
+              ) : recording ? (
+                <Button size="sm" variant="destructive" onClick={stopRecording} className="h-8 text-xs font-semibold">
+                  <MicOff className="size-3.5 mr-1" />
+                  Stop & Save ({formatDuration(recordSeconds)})
+                </Button>
+              ) : (
+                <Button size="sm" onClick={startRecording} className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
+                  <Mic className="size-3.5 mr-1" />
+                  Time's Up! Record Your Speech
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => { setResearchTimer(null); setResearchActive(false); }} className="h-8 text-xs">
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <Conversation className="min-h-0 flex-1">
+          <ConversationContent className="mx-auto w-full max-w-3xl">
+            {messages.length === 0 ? (
+              <div className="flex flex-col items-center gap-6 py-10 text-center">
+                <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-36" />
+                <div>
+                  <h2 className="text-3xl font-semibold">Good to see you.</h2>
+                  <p className="mt-2 text-muted-foreground">
+                    Talk or type. I can handle your email and calendar, brief you on weather and news, and track your to-dos.
+                  </p>
+                </div>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {QUICK.map((q) => (
+                    <Button key={q.label} variant="outline" className="rounded-full" onClick={() => send(q.prompt)}>
+                      <q.icon className="size-4 text-primary" /> {q.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              messages.map((m) => (
+                <Message key={m.id} from={m.role}>
+                  <MessageContent>
+                    {m.parts.map((part, i) => {
+                      if (part.type === "text") {
+                        return m.role === "user" ? (
+                          <p key={i} className="whitespace-pre-wrap">{part.text}</p>
+                        ) : (
+                          <div key={i} className="space-y-1">
+                            <MessageResponse>{part.text}</MessageResponse>
+                            <div className="flex items-center gap-1.5 pt-0.5">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 px-2 text-[11px] text-muted-foreground hover:text-primary hover:bg-primary/10 gap-1 rounded-full cursor-pointer"
+                                onClick={() => speakText(part.text)}
+                                title="Click to listen to this response"
+                              >
+                                <Volume2 className="size-3" /> Listen
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      }
+                      if (part.type.startsWith("tool-")) {
+                        const p = part as ToolPart & { type: `tool-${string}` };
+                        const meta = TOOL_META[part.type.slice(5)];
+                        return (
+                          <Tool key={i} defaultOpen={false}>
+                            <ToolHeader
+                              type={p.type as never}
+                              state={p.state}
+                              title={meta?.label ?? part.type.slice(5)}
+                            />
+                            <ToolContent>
+                              <ToolInput input={p.input} />
+                              <ToolOutput output={p.output} errorText={p.errorText} />
+                            </ToolContent>
+                          </Tool>
+                        );
+                      }
+                      return null;
+                    })}
+                  </MessageContent>
+                </Message>
+              ))
+            )}
+            {status === "submitted" && (
+              <Message from="assistant">
+                <MessageContent>
+                  <Shimmer>Thinking…</Shimmer>
+                </MessageContent>
+              </Message>
+            )}
+            {errorText && (
+              <p className="rounded-lg border border-destructive/40 px-4 py-3 text-sm text-destructive">{errorText}</p>
+            )}
+          </ConversationContent>
+          <ConversationScrollButton />
+        </Conversation>
+
+        <div className="border-t p-4">
+          <div className="mx-auto max-w-3xl">
+            {messages.length > 0 && (
+              <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+                {QUICK.map((q) => (
+                  <Button
+                    key={q.label}
+                    variant="secondary"
+                    size="sm"
+                    className="shrink-0 rounded-full"
+                    disabled={busy}
+                    onClick={() => send(q.prompt)}
+                  >
+                    <q.icon className="size-3.5" /> {q.label}
+                  </Button>
+                ))}
+              </div>
+            )}
+            <PromptInput onSubmit={({ text }) => send(text)}>
+              <PromptInputTextarea
+                ref={textareaRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Ask AIVA anything — or tap the mic"
+              />
+              <PromptInputFooter className="justify-end gap-2">
+                <Button
+                  type="button"
+                  variant={listening ? "default" : "ghost"}
+                  size="icon"
+                  onClick={toggleMic}
+                  aria-label={listening ? "Stop listening" : "Speak to AIVA"}
+                >
+                  {listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+                </Button>
+                <PromptInputSubmit status={status} onStop={stop} disabled={!busy && !input.trim()} />
+              </PromptInputFooter>
+            </PromptInput>
+          </div>
+        </div>
+      </main>
+        <div className="min-w-0 space-y-6">
         {/* Highlighted Tasks Card Widget */}
-        <div className="order-2 min-w-0 border-b border-primary/20 bg-primary/10 p-4">
+        <div className="min-h-96 min-w-0 border-b border-primary/20 bg-primary/10 p-4">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2 text-sm font-bold text-primary">
               <Bell className="size-4 text-primary animate-pulse" />
@@ -2260,7 +2259,7 @@ function Index() {
               </Button>
             </div>
           ) : (
-            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+            <div className="space-y-2">
               {reminders
                 .filter((r) => r.enabled)
                 .map((r) => (
@@ -2303,7 +2302,7 @@ function Index() {
           )}
         </div>
 
-        <section aria-label="To-dos" className="order-3 min-w-0">
+        <section aria-label="To-dos" className="min-w-0">
         <div className="border-b px-4 py-3.5 flex flex-wrap gap-3 items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold flex items-center gap-2">
@@ -2629,8 +2628,10 @@ function Index() {
           )}
         </ul>
         </section>
+        </div>
+        </div>
       </aside>
-      <Button variant="ghost" className="fixed bottom-5 right-5 z-30 size-20 p-0 hover:bg-transparent" aria-label="Talk to AIVA" title="Talk to AIVA" onClick={() => setAssistantOpen(true)}>
+      <Button variant="ghost" className="fixed bottom-5 right-5 z-30 size-20 p-0 hover:bg-transparent" aria-label="Talk to AIVA" title="Talk to AIVA" onClick={() => focusAssistant()}>
         <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-20" />
       </Button>
     </div>
