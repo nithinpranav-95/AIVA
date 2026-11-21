@@ -1988,7 +1988,7 @@ function Index() {
       </Dialog>
 
       <aside aria-label="Planner" className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <div className="order-3 min-w-0 lg:col-span-2">
+        <div className="order-1 min-w-0 lg:col-span-2">
         {/* Weather Card Widget with Live Real-Time Weather */}
         {(() => {
           const IconComp = getWeatherIcon(weatherData?.now.condition);
@@ -2226,7 +2226,7 @@ function Index() {
 
         </div>
         {/* Highlighted Tasks Card Widget */}
-        <div className="order-1 min-w-0 border-b border-primary/20 bg-primary/10 p-4">
+        <div className="order-2 min-w-0 border-b border-primary/20 bg-primary/10 p-4">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2 text-sm font-bold text-primary">
               <Bell className="size-4 text-primary animate-pulse" />
@@ -2303,7 +2303,7 @@ function Index() {
           )}
         </div>
 
-        <section aria-label="To-dos" className="order-2 min-w-0 lg:row-span-2">
+        <section aria-label="To-dos" className="order-3 min-w-0">
         <div className="border-b px-4 py-3.5 flex flex-wrap gap-3 items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold flex items-center gap-2">
