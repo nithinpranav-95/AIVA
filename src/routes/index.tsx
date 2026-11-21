@@ -1109,6 +1109,7 @@ function Index() {
   };
 
   const [chatOpen, setChatOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done);
   const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
@@ -1126,7 +1127,7 @@ function Index() {
         <Button
           variant="ghost"
           type="button"
-          aria-label="Talk to AIVA"
+          aria-label="Open Planner Mode"
           onClick={() => setChatOpen(true)}
           className="flex size-[min(80vmin,calc(100dvh-10rem))] cursor-pointer items-center justify-center p-0 hover:bg-transparent"
         >
@@ -1137,7 +1138,24 @@ function Index() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-7xl flex-col gap-4 p-4 lg:flex-row lg:p-6 overflow-y-auto">
+    <div className="mx-auto flex min-h-dvh max-w-7xl flex-col gap-4 p-4 pb-28 lg:p-6 lg:pb-28">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <Button variant="ghost" className="size-12 shrink-0 p-0" aria-label="Back to Sanctuary" title="Back to Sanctuary" onClick={() => setChatOpen(false)}>
+            <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-12" />
+          </Button>
+          <div>
+            <h1 className="text-2xl font-semibold">Planner Mode</h1>
+            <p className="text-sm text-muted-foreground">{today}</p>
+          </div>
+        </div>
+        <Button variant="outline" className="gap-2" disabled={busy} onClick={() => {
+          setAssistantOpen(true);
+          send("Schedule my open tasks into free slots on my Google Calendar. Propose the slots first and wait for my confirmation before booking.");
+        }}>
+          <CalendarPlus className="size-4" /> Schedule my tasks
+        </Button>
+      </header>
       {/* Badge Offer Modal */}
       <Dialog open={!!offeredBadge} onOpenChange={(openModal) => !openModal && setOfferedBadge(null)}>
         <DialogContent className="sm:max-w-md text-center">
@@ -1739,10 +1757,14 @@ function Index() {
         </DialogContent>
       </Dialog>
 
-      <main className="surface-panel flex min-h-0 flex-1 flex-col overflow-hidden">
-        <header className="flex items-center justify-between border-b px-5 py-3">
+      <Dialog open={assistantOpen} onOpenChange={setAssistantOpen}>
+        <DialogContent className="flex h-[calc(100dvh-2rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+          <DialogTitle className="sr-only">Talk to AIVA</DialogTitle>
+          <DialogDescription className="sr-only">Your conversation with AIVA</DialogDescription>
+      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <header className="flex items-center justify-between border-b py-3 pl-5 pr-12">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" className="size-14 p-0" type="button" aria-label="Back to AIVA Mascot" onClick={() => setChatOpen(false)}>
+            <Button variant="ghost" className="size-14 p-0" type="button" aria-label="Back to Planner Mode" title="Back to Planner Mode" onClick={() => setAssistantOpen(false)}>
               <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-14" />
             </Button>
             <div>
@@ -1962,8 +1984,11 @@ function Index() {
           </div>
         </div>
       </main>
+        </DialogContent>
+      </Dialog>
 
-      <aside className="surface-panel flex flex-col overflow-y-auto lg:w-80 shrink-0">
+      <aside aria-label="Planner" className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <div className="order-3 min-w-0 lg:col-span-2">
         {/* Weather Card Widget with Live Real-Time Weather */}
         {(() => {
           const IconComp = getWeatherIcon(weatherData?.now.condition);
@@ -2199,8 +2224,9 @@ function Index() {
           )}
         </div>
 
+        </div>
         {/* Highlighted Tasks Card Widget */}
-        <div className="border-b p-4 bg-primary/10 border-primary/20">
+        <div className="order-1 min-w-0 border-b border-primary/20 bg-primary/10 p-4">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2 text-sm font-bold text-primary">
               <Bell className="size-4 text-primary animate-pulse" />
@@ -2277,7 +2303,8 @@ function Index() {
           )}
         </div>
 
-        <div className="border-b px-5 py-3.5 flex items-center justify-between">
+        <section aria-label="To-dos" className="order-2 min-w-0 lg:row-span-2">
+        <div className="border-b px-4 py-3.5 flex flex-wrap gap-3 items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold flex items-center gap-2">
               To-dos
@@ -2601,7 +2628,11 @@ function Index() {
             </li>
           )}
         </ul>
+        </section>
       </aside>
+      <Button variant="ghost" className="fixed bottom-5 right-5 z-30 size-20 p-0 hover:bg-transparent" aria-label="Talk to AIVA" title="Talk to AIVA" onClick={() => setAssistantOpen(true)}>
+        <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-20" />
+      </Button>
     </div>
   );
 }
