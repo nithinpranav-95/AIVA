@@ -12,4 +12,4 @@
 - Assistant chat streams from `src/routes/api/chat.ts` → `src/lib/assistant/chat.server.ts`; Gmail/Calendar go through connector gateway helpers in `google.server.ts`. Why: keeps keys and model calls server-side.
 - Chat history lives in browser localStorage; tasks+reminders sync per signed-in user via a single user_stores row (RLS, realtime) in useCloudSync, with localStorage as offline copy. Why: cross-device sync without per-item tables.
 - Derive task accountability locally with getTaskAccountability and render all mascot instances through AivaMascot. Why: task completion immediately clears visual stress without extra model calls, with consistent reduced-motion support.
-- Keep Sanctuary as the initial view, the planner as its click destination, and the existing conversation in a dialog. Why: prioritizes task planning without duplicating chat or task state.
+- Keep Sanctuary as the initial view and the planner as its click destination; render the existing connected conversation beside the task panels, stacking on narrow screens. Why: keeps chat accessible without duplicating conversation or task state.
