@@ -1,13 +1,7 @@
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { createOpenAI } from "@ai-sdk/openai";
-import { convertToModelMessages, isStepCount, streamText, tool, type UIMessage } from "ai";
+import { tool, type UIMessage } from "ai";
 import { z } from "zod";
 
-import {
-  createLovableAiGatewayRunIdFetch,
-  getLovableAiGatewayRunId,
-  withLovableAiGatewayRunIdHeader,
-} from "@/lib/ai/run-id.server";
+import { createAssistantResponse } from "./ai-chat.server";
 import { createEvent, deleteEvent, listEvents, readEmailContents, searchEmails, sendEmail } from "./google.server";
 import { getNews, getWeather, getWordOfDay, logArticulationPractice } from "./info.server";
 import { logTaskToGoogleDocs, type Task } from "./tasks";
@@ -89,23 +83,6 @@ async function isOllamaAvailable(baseUrl: string): Promise<boolean> {
 }
 
 export async function handleChat(request: Request) {
-  const geminiApiKey = process.env["GEMINI_API_KEY"];
-  const groqApiKey = process.env["GROQ_API_KEY"];
-  const groqModel = process.env["GROQ_MODEL"] || "qwen/qwen3.8-27b";
-  const lovableApiKey = process.env["LOVABLE_API_KEY"];
-  const ollamaBaseUrl = process.env["OLLAMA_BASE_URL"] || "http://127.0.0.1:11434/v1";
-  const ollamaModel = process.env["OLLAMA_MODEL"] || "qwen2.5:latest";
-  const useOllama = process.env["USE_OLLAMA"] === "true" || process.env["USE_OLLAMA"] === "1";
-
-  const isOllamaLive = await isOllamaAvailable(ollamaBaseUrl);
-
-  if (!geminiApiKey && !groqApiKey && !isOllamaLive && (!lovableApiKey || lovableApiKey.includes("your_"))) {
-    return Response.json(
-      { error: "AI is not configured. Please set GEMINI_API_KEY, GROQ_API_KEY in .env or start Ollama locally." },
-      { status: 500 },
-    );
-  }
-
   let parsed: z.infer<typeof bodySchema>;
   try {
     parsed = bodySchema.parse(await request.json());
@@ -474,73 +451,5 @@ Current time: ${now} (time zone: ${tz}). Default weather city: Berlin.
 - Weather: get_weather. News: get_news. Word of the day: get_word_of_the_day.
 Be brief: under ~100 words, markdown bullets. Never invent emails, events or tasks. If a tool fails, say so.`;
 
-  let targetModel: any;
-  let runIdFetch: any = null;
-  let maxOutputTokens: number | undefined;
-
-  if (useOllama && isOllamaLive) {
-    const ollama = createOpenAI({
-      baseURL: ollamaBaseUrl,
-      apiKey: "ollama",
-    });
-    targetModel = ollama(ollamaModel);
-  } else if (geminiApiKey && !geminiApiKey.includes("your_")) {
-    // Google Gemini (huge context window, 1M+ tokens, no 7k token rate limit)
-    const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
-    const geminiModel = process.env["GEMINI_MODEL"] || "gemini-3.8-flash";
-    targetModel = google(geminiModel);
-  } else if (groqApiKey && !groqApiKey.includes("your_")) {
-    // Groq engine (ultra-fast inference, free tier, native tool calling)
-    const groq = createOpenAI({
-      baseURL: "https://api.groq.com/openai/v1",
-      apiKey: groqApiKey,
-    });
-    targetModel = groq(groqModel);
-    maxOutputTokens = GROQ_MAX_OUTPUT_TOKENS;
-    usingGroq = true;
-  } else if (isOllamaLive) {
-    // Local Ollama fallback (100% free, local)
-    const ollama = createOpenAI({
-      baseURL: ollamaBaseUrl,
-      apiKey: "ollama",
-    });
-    targetModel = ollama(ollamaModel);
-  } else {
-    runIdFetch = createLovableAiGatewayRunIdFetch(getLovableAiGatewayRunId(request));
-    const provider = createOpenAI({
-      baseURL: GATEWAY,
-      apiKey: lovableApiKey || "",
-      headers: { "Lovable-API-Key": lovableApiKey || "", "X-Lovable-AIG-SDK": "vercel-ai-sdk" },
-      fetch: runIdFetch?.fetch,
-    });
-    targetModel = provider.responses(MODEL);
-  }
-
-  const result = streamText({
-    model: targetModel,
-    system: usingGroq ? groqSystem : system,
-    messages: await convertToModelMessages(usingGroq ? leanHistory(messages) : messages.slice(-25)),
-    tools: allTools,
-    stopWhen: isStepCount(12),
-    ...(maxOutputTokens ? { maxOutputTokens } : {}),
-    abortSignal: request.signal,
-  });
-
-  const response = result.toUIMessageStreamResponse({
-    originalMessages: messages,
-    sendReasoning: true,
-    onError: (err) => {
-      console.error("chat error", err);
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("402") || msg.includes("prepayment") || msg.includes("depleted") || msg.includes("credits")) {
-        return "AIVA's built-in AI credits have run out. Add a GEMINI_API_KEY (or GROQ_API_KEY) secret to the project, publish again, and retry.";
-      }
-      if (msg.includes("429") || msg.includes("OTPM") || msg.includes("ITPM") || msg.includes("Request too large")) {
-        return "Groq free-tier rate limit reached. Please wait a moment, or add GEMINI_API_KEY to your Vercel Environment Variables for unlimited context.";
-      }
-      return msg;
-    },
-  });
-
-  return runIdFetch ? withLovableAiGatewayRunIdHeader(response, runIdFetch) : response;
+  return createAssistantResponse(request, messages, system, allTools);
 }
