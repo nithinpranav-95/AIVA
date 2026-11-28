@@ -1,3 +1,5 @@
+import { parseEmailContent, type GmailMessagePart } from "./email-content";
+
 const GMAIL_URL = "https://connector-gateway.lovable.dev/google_mail/gmail/v1";
 const GMAIL_BATCH_URL = "https://connector-gateway.lovable.dev/google_mail/batch/gmail/v1";
 const CAL_URL = "https://connector-gateway.lovable.dev/google_calendar/calendar/v3";
@@ -107,6 +109,88 @@ export async function searchEmails(query: string, maxResults: number): Promise<E
   }
   if (errors.length) console.error("Gmail batch part errors:", errors);
   return rows;
+}
+
+export type EmailContentRow = EmailSummaryRow & {
+  content: string;
+  contentTruncated: boolean;
+  links: string[];
+};
+
+/** Fetch and parse complete Gmail messages in one batch, never exposing email HTML to the UI. */
+export async function readEmailContents(messageIds: string[], maxChars = 8000): Promise<{ emails: EmailContentRow[]; errors: string[] }> {
+  const ids = [...new Set(messageIds.filter(Boolean))].slice(0, 8);
+  if (ids.length === 0) return { emails: [], errors: [] };
+  const charLimit = Math.min(Math.max(maxChars, 200), 12000);
+  const boundary = `batch_${crypto.randomUUID()}`;
+  const parts = ids
+    .map(
+      (id, i) =>
+        `--${boundary}\r\nContent-Type: application/http\r\nContent-ID: <full${i}>\r\n\r\n` +
+        `GET /gmail/v1/users/me/messages/${id}?format=full&fields=id,snippet,labelIds,payload\r\n\r\n`,
+    )
+    .join("");
+  const res = await fetch(GMAIL_BATCH_URL, {
+    method: "POST",
+    headers: { ...getAuthHeaders("GOOGLE_MAIL_API_KEY"), "Content-Type": `multipart/mixed; boundary=${boundary}` },
+    body: `${parts}--${boundary}--\r\n`,
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    console.error(`Gmail full-content batch failed [${res.status}]: ${text}`);
+    throw new Error(`Gmail full-content batch failed [${res.status}]: ${text.slice(0, 500)}`);
+  }
+
+  const contentType = res.headers.get("content-type") ?? "";
+  const boundaryMatch = contentType.match(/boundary=("?)([^";]+)\1/i);
+  if (!contentType.includes("multipart/mixed") || !boundaryMatch) throw new Error("Unexpected Gmail full-content response");
+  const responseText = await res.text();
+  const byId = new Map<string, EmailContentRow>();
+  const errors: string[] = [];
+
+  for (const raw of responseText.split(`--${boundaryMatch[2]}`)) {
+    const part = raw.trim();
+    if (!part || part === "--") continue;
+    const httpIndex = part.search(/HTTP\/1\.1 \d{3}/);
+    if (httpIndex < 0) continue;
+    const http = part.slice(httpIndex);
+    const status = Number(http.slice(9, 12));
+    const jsonStart = http.indexOf("{");
+    const jsonEnd = http.lastIndexOf("}");
+    if (status < 200 || status >= 300) {
+      errors.push(`Message read failed with status ${status}`);
+      continue;
+    }
+    if (jsonStart < 0 || jsonEnd < jsonStart) {
+      errors.push("Message read returned an invalid response");
+      continue;
+    }
+    const message = JSON.parse(http.slice(jsonStart, jsonEnd + 1)) as {
+      id: string;
+      snippet?: string;
+      labelIds?: string[];
+      payload?: GmailMessagePart;
+    };
+    const getHeader = (name: string) =>
+      message.payload?.headers?.find((item) => item.name.toLowerCase() === name)?.value ?? "";
+    const parsedContent = parseEmailContent(message.payload);
+    byId.set(message.id, {
+      id: message.id,
+      from: getHeader("from"),
+      subject: getHeader("subject"),
+      date: getHeader("date"),
+      snippet: message.snippet ?? "",
+      unread: message.labelIds?.includes("UNREAD") ?? false,
+      content: parsedContent.text.slice(0, charLimit),
+      contentTruncated: parsedContent.text.length > charLimit,
+      links: parsedContent.links,
+    });
+  }
+
+  return { emails: ids.flatMap((id) => {
+    const email = byId.get(id);
+    return email ? [email] : [];
+  }), errors };
 }
 
 export type CalendarEvent = {

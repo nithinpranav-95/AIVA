@@ -212,7 +212,7 @@ const QUICK = [
   { icon: ShieldAlert, label: "Passport & Watchlist", prompt: "Scan my emails for updates from the Passport Authority of India, consulates, visas, or critical authorities, and highlight any required actions." },
   { icon: Ticket, label: "Scan & Book Events", prompt: "Scan my emails for events, tickets, or bookings I've received, check my calendar, and propose adding any missing ones." },
   { icon: Sunrise, label: "Today's briefing", prompt: "Give me my daily briefing." },
-  { icon: Mail, label: "Unread emails", prompt: "Summarize my unread emails." },
+  { icon: Mail, label: "Parse unread email", prompt: "Read the full contents of my 5 most recent unread emails. For each, give me a short summary, key points and links, tasks and deadlines, and any event or invitation details. Do not add tasks or book events yet." },
   { icon: CalendarDays, label: "My next 7 days", prompt: "Give me my schedule for the next 7 days." },
   { icon: CalendarPlus, label: "Schedule my tasks", prompt: "Schedule my open tasks into free slots on my Google Calendar. Propose the slots first and wait for my confirmation before booking." },
   { icon: Clock, label: "Screen time today", prompt: "How much screen time do I have today?" },
@@ -222,7 +222,8 @@ const QUICK = [
 ];
 
 const TOOL_META: Record<string, { label: string; icon: typeof Mail }> = {
-  search_emails: { label: "Reading your email", icon: Mail },
+  search_emails: { label: "Finding your email", icon: Mail },
+  read_email_content: { label: "Parsing full email contents", icon: Mail },
   list_calendar_events: { label: "Checking your calendar", icon: CalendarDays },
   book_calendar_slot: { label: "Booking a calendar slot", icon: CalendarPlus },
   list_tasks: { label: "Looking at your tasks", icon: ListTodo },
@@ -952,7 +953,7 @@ function Index() {
     }
 
     send(
-      `Search my emails for "${term.trim()}" ${scopeDesc} ${timeDesc}${unreadDesc}. Group matching emails with date, sender, and subject, and highlight any required actions or critical deadlines.`
+      `Search my emails for "${term.trim()}" ${scopeDesc} ${timeDesc}${unreadDesc}. Read the full contents of up to 5 matching emails. Group them with date, sender, subject and a short summary; then list key links, required actions, deadlines, and event details.`
     );
     setShowEmailFilterDialog(false);
     setFilterQuery("");
@@ -1896,6 +1897,16 @@ function Index() {
                 Search...
               </Button>
             </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-1.5 h-8 w-full text-[11px] font-medium cursor-pointer"
+              onClick={() => send("Read the full contents of my 5 latest inbox emails. For each, give me a short summary, key points and links, tasks and deadlines, and any event or invitation details. Do not add tasks or book events yet.")}
+              title="Parse full email contents into summaries, tasks and events"
+            >
+              <Mail className="size-3 mr-1" />
+              Parse latest emails
+            </Button>
           </div>
         </div>
 
