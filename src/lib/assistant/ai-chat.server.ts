@@ -1,6 +1,6 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { GatewayError, streamResponse, type ResponsesInputItem, type OpenAIAstraResponsesFields } from "@lovable.dev/ai-gateway";
-import { asSchema, convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, isStepCount, streamText, type ToolSet, type UIMessage } from "ai";
+import { asSchema, convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, isStepCount, streamText, type LanguageModel, type ToolSet, type UIMessage } from "ai";
 import { canUseAnthropicFallback, safeAiError } from "./ai-fallback";
 
 function gatewayHistory(messages: UIMessage[]): ResponsesInputItem[] {
@@ -30,8 +30,8 @@ export function createAssistantResponse(request: Request, messages: UIMessage[],
         Object.entries(tools).map(async ([name, tool]) => ({
           type: "function" as const,
           name,
-          description: tool.description ?? name,
-          parameters: await asSchema(tool.inputSchema).jsonSchema,
+          description: typeof tool.description === "string" ? tool.description : name,
+          parameters: { ...(await asSchema(tool.inputSchema).jsonSchema) },
           strict: false,
         })),
       );
@@ -92,7 +92,8 @@ export function createAssistantResponse(request: Request, messages: UIMessage[],
             const validation = schema.validate ? await schema.validate(parsedInput) : { success: true as const, value: parsedInput };
             if (!validation.success) throw new Error("Invalid tool input");
             writer.write({ type: "tool-input-available", toolCallId: call.call_id, toolName: call.name, input: validation.value });
-            const output = await tool.execute(validation.value, { toolCallId: call.call_id, messages: await convertToModelMessages(messages), abortSignal: request.signal });
+            const execute = tool.execute as (value: unknown, options: { toolCallId: string; messages: Awaited<ReturnType<typeof convertToModelMessages>>; abortSignal: AbortSignal }) => unknown;
+            const output = await execute(validation.value, { toolCallId: call.call_id, messages: await convertToModelMessages(messages), abortSignal: request.signal });
             writer.write({ type: "tool-output-available", toolCallId: call.call_id, output });
             input.push({ type: "function_call_output", call_id: call.call_id, output: JSON.stringify(output) });
           }));
@@ -108,7 +109,8 @@ export function createAssistantResponse(request: Request, messages: UIMessage[],
         if (!key) throw error;
         const anthropic = createAnthropic({ apiKey: key });
         const result = streamText({
-          model: anthropic("claude-sonnet-5-5"),
+          // The Anthropic provider is newer than the chat UI package type; runtime contract is compatible.
+          model: anthropic("claude-sonnet-5-5") as unknown as LanguageModel,
           system,
           messages: await convertToModelMessages(messages.slice(-25)),
           tools,
