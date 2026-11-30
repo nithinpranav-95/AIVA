@@ -209,14 +209,10 @@ type Recog = {
 };
 
 const QUICK = [
-  { icon: ShieldAlert, label: "Passport & Watchlist", prompt: "Scan my emails for updates from the Passport Authority of India, consulates, visas, or critical authorities, and highlight any required actions." },
-  { icon: Ticket, label: "Scan & Book Events", prompt: "Scan my emails for events, tickets, or bookings I've received, check my calendar, and propose adding any missing ones." },
   { icon: Sunrise, label: "Today's briefing", prompt: "Give me my daily briefing." },
   { icon: Mail, label: "Parse unread email", prompt: "Read the full contents of my 5 most recent unread emails. For each, give me a short summary, key points and links, tasks and deadlines, and any event or invitation details. Do not add tasks or book events yet." },
   { icon: CalendarDays, label: "My next 7 days", prompt: "Give me my schedule for the next 7 days." },
   { icon: CalendarPlus, label: "Schedule my tasks", prompt: "Schedule my open tasks into free slots on my Google Calendar. Propose the slots first and wait for my confirmation before booking." },
-  { icon: Clock, label: "Screen time today", prompt: "How much screen time do I have today?" },
-  { icon: Newspaper, label: "Top news", prompt: "What are the top news headlines?" },
   { icon: BookOpen, label: "Word of the day", prompt: "Give me today's word of the day with definition and an example. Tell me to take 1 minute to research it before I speak about it for articulation practice." },
   { icon: Mic, label: "Articulation practice", prompt: "Give me a rich vocabulary word for articulation practice. Explain its definition and nuances, and tell me to take 1 minute to research it before I speak about it." },
 ];
