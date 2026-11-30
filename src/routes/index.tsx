@@ -1977,6 +1977,14 @@ function Index() {
                     <CheckCircle2 className="size-3.5" />
                     Saved to your journal{practiceInDoc ? " and Google Doc" : ""} · {lastPractice.date} {lastPractice.time}
                   </p>
+                  <a
+                    href="https://docs.google.com/document/d/1-0JH56TYrjDCZ14FNOGBV_Ubl-c05F9ZleLMb_BmHnI/edit"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-block font-medium text-primary underline"
+                  >
+                    Open journal in Google Docs
+                  </a>
                   <p className="mt-1 max-h-28 overflow-y-auto break-words">{lastPractice.speech}</p>
                   <Button
                     size="sm"

@@ -141,6 +141,37 @@ export async function getWordOfDay() {
   return wotdResult;
 }
 
+export const JOURNAL_DOC_ID = "1-0JH56TYrjDCZ14FNOGBV_Ubl-c05F9ZleLMb_BmHnI";
+export const JOURNAL_DOC_URL = `https://docs.google.com/document/d/${JOURNAL_DOC_ID}/edit`;
+
+async function appendToJournalDoc(text: string): Promise<boolean> {
+  const lovableKey = process.env["LOVABLE_API_KEY"];
+  const docsKey = process.env["GOOGLE_DOCS_API_KEY"];
+  if (!lovableKey || !docsKey) return false;
+  try {
+    const res = await fetch(
+      `https://connector-gateway.lovable.dev/google_docs/v1/documents/${JOURNAL_DOC_ID}:batchUpdate`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${lovableKey}`,
+          "X-Connection-Api-Key": docsKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ requests: [{ insertText: { endOfSegmentLocation: {}, text } }] }),
+      },
+    );
+    if (!res.ok) {
+      console.error(`Google Docs append failed [${res.status}]: ${await res.text()}`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("Google Docs append error:", err);
+    return false;
+  }
+}
+
 export type ArticulationEntry = {
   word: string;
   speechText: string;
@@ -180,6 +211,9 @@ ${data.feedback || "Saved successfully."}
     console.error("Failed to append to Articulation_Practice.doc:", err);
   }
 
+  // Append to the "AIVA Articulation Journal" Google Doc through the connector gateway
+  sentToDoc = await appendToJournalDoc(entryText);
+
   const webhookUrl = process.env["GOOGLE_SHEETS_WEBHOOK_URL"] || process.env["GOOGLE_DOCS_WEBHOOK_URL"];
   const spreadsheetId = process.env["GOOGLE_SPREADSHEET_ID"] || process.env["GOOGLE_SHEETS_API_KEY"];
   const apiKey = process.env["GOOGLE_SHEETS_API_KEY"] || process.env["LOVABLE_API_KEY"];
@@ -191,7 +225,7 @@ ${data.feedback || "Saved successfully."}
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "articulation_practice", ...data, date: dateStr }),
       });
-      sentToDoc = res.ok;
+      sentToDoc = sentToDoc || res.ok;
     } catch (e) {
       console.error("Webhook error logging articulation practice:", e);
     }
@@ -218,6 +252,7 @@ ${data.feedback || "Saved successfully."}
   return {
     success: true,
     file: "Articulation_Practice.doc",
+    docUrl: JOURNAL_DOC_URL,
     path: filePath,
     savedAt: dateStr,
     sentToDoc,
