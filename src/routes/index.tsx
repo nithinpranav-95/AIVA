@@ -136,6 +136,7 @@ const WORD_KEY = "aiva.wordOfDay.v1";
 const WORD_LOG_KEY = "aiva.wordLog.v1";
 const PRACTICE_LOG_KEY = "aiva.practiceLog.v1";
 const WATCHLIST_KEY = "aiva.watchlist.v2";
+const HIDDEN_WATCH_KEY = "aiva.hiddenWatches.v1";
 
 type CustomWatch = {
   id: string;
@@ -322,6 +323,7 @@ function Index() {
   const [filterDays, setFilterDays] = useState<number>(30);
   const [filterOnlyUnread, setFilterOnlyUnread] = useState(false);
   const [saveToWatchlist, setSaveToWatchlist] = useState(true);
+  const [hiddenWatches, setHiddenWatches] = useState<string[]>([]);
 
   const [muted, setMuted] = useState(false);
   const [listening, setListening] = useState(false);
@@ -386,6 +388,8 @@ function Index() {
       if (a) appliedRef.current = new Set(JSON.parse(a) as string[]);
       const sw = localStorage.getItem(WATCHLIST_KEY);
       if (sw) setCustomWatches(JSON.parse(sw) as CustomWatch[]);
+      const hw = localStorage.getItem(HIDDEN_WATCH_KEY);
+      if (hw) setHiddenWatches(JSON.parse(hw) as string[]);
       setMuted(localStorage.getItem(MUTE_KEY) !== "0");
 
     } catch {
@@ -399,6 +403,11 @@ function Index() {
     if (!loaded) return;
     localStorage.setItem(WATCHLIST_KEY, JSON.stringify(customWatches));
   }, [customWatches, loaded]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    localStorage.setItem(HIDDEN_WATCH_KEY, JSON.stringify(hiddenWatches));
+  }, [hiddenWatches, loaded]);
 
   // Local copy for offline use; cross-device sync handled by useCloudSync
   useEffect(() => {
@@ -1825,22 +1834,26 @@ function Index() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className="text-muted-foreground font-medium">Watching:</span>
-              <button
-                type="button"
+              {!hiddenWatches.includes("passport") && (
+<span
+                role="button"
                 onClick={() => send("Scan my emails for any updates from the Passport Authority of India, consulates, visas, or critical authorities, and highlight any required actions.")}
-                className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer"
+                className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer"
                 title="Scan Passport Authority emails"
               >
                 🇮🇳 Passport Authority
-              </button>
-              <button
-                type="button"
+                <button type="button" onClick={(e) => { e.stopPropagation(); setHiddenWatches((h) => [...h, "passport"]); }} className="opacity-50 hover:opacity-100 hover:text-destructive ml-0.5" title="Remove from watchlist" aria-label="Remove Passport Authority"><X className="size-2.5" /></button>
+              </span>)}
+              {!hiddenWatches.includes("events") && (
+<span
+                role="button"
                 onClick={() => send("Scan my emails for events, tickets, or bookings I've received, check my calendar, and propose adding any missing ones.")}
-                className="bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer"
+                className="bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer"
                 title="Scan Event Bookings"
               >
                 🎟️ Event Bookings
-              </button>
+                <button type="button" onClick={(e) => { e.stopPropagation(); setHiddenWatches((h) => [...h, "events"]); }} className="opacity-50 hover:opacity-100 hover:text-destructive ml-0.5" title="Remove from watchlist" aria-label="Remove Event Bookings"><X className="size-2.5" /></button>
+              </span>)}
               {customWatches.map((w) => (
                 <span
                   key={w.id}
@@ -1860,9 +1873,15 @@ function Index() {
                   </button>
                 </span>
               ))}
+              {hiddenWatches.length > 0 && (
+                <button type="button" onClick={() => setHiddenWatches([])} className="text-muted-foreground underline hover:text-foreground">
+                  Restore defaults
+                </button>
+              )}
             </div>
-            <div className="grid grid-cols-3 gap-1.5 pt-1">
-              <Button
+            <div className="flex flex-wrap gap-1.5 pt-1 [&>*]:flex-1">
+              {!hiddenWatches.includes("passport") && (
+<Button
                 variant="outline"
                 size="sm"
                 className="h-7 text-[11px] font-medium border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 cursor-pointer"
@@ -1871,8 +1890,9 @@ function Index() {
               >
                 <ShieldAlert className="size-3 mr-1 text-emerald-600" />
                 Passport
-              </Button>
-              <Button
+              </Button>)}
+              {!hiddenWatches.includes("events") && (
+<Button
                 variant="outline"
                 size="sm"
                 className="h-7 text-[11px] font-medium border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
@@ -1881,7 +1901,7 @@ function Index() {
               >
                 <Ticket className="size-3 mr-1 text-primary" />
                 Events
-              </Button>
+              </Button>)}
               <Button
                 variant="outline"
                 size="sm"
