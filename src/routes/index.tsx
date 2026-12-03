@@ -136,13 +136,12 @@ const WORD_KEY = "aiva.wordOfDay.v1";
 const WORD_LOG_KEY = "aiva.wordLog.v1";
 const PRACTICE_LOG_KEY = "aiva.practiceLog.v1";
 const WATCHLIST_KEY = "aiva.watchlist.v2";
-const HIDDEN_WATCH_KEY = "aiva.hiddenWatches.v1";
 
 type CustomWatch = {
   id: string;
   name: string;
   term: string;
-  scope: "both" | "subject" | "from";
+  scope: "both" | "subject" | "from" | "keywords";
   days: number;
 };
 
@@ -323,7 +322,8 @@ function Index() {
   const [filterDays, setFilterDays] = useState<number>(30);
   const [filterOnlyUnread, setFilterOnlyUnread] = useState(false);
   const [saveToWatchlist, setSaveToWatchlist] = useState(true);
-  const [hiddenWatches, setHiddenWatches] = useState<string[]>([]);
+  const [parseMode, setParseMode] = useState<"latest" | "subject" | "from" | "keywords">("latest");
+  const [parseInput, setParseInput] = useState("");
 
   const [muted, setMuted] = useState(false);
   const [listening, setListening] = useState(false);
@@ -388,8 +388,6 @@ function Index() {
       if (a) appliedRef.current = new Set(JSON.parse(a) as string[]);
       const sw = localStorage.getItem(WATCHLIST_KEY);
       if (sw) setCustomWatches(JSON.parse(sw) as CustomWatch[]);
-      const hw = localStorage.getItem(HIDDEN_WATCH_KEY);
-      if (hw) setHiddenWatches(JSON.parse(hw) as string[]);
       setMuted(localStorage.getItem(MUTE_KEY) !== "0");
 
     } catch {
@@ -403,11 +401,6 @@ function Index() {
     if (!loaded) return;
     localStorage.setItem(WATCHLIST_KEY, JSON.stringify(customWatches));
   }, [customWatches, loaded]);
-
-  useEffect(() => {
-    if (!loaded) return;
-    localStorage.setItem(HIDDEN_WATCH_KEY, JSON.stringify(hiddenWatches));
-  }, [hiddenWatches, loaded]);
 
   // Local copy for offline use; cross-device sync handled by useCloudSync
   useEffect(() => {
@@ -928,10 +921,11 @@ function Index() {
 
   const runCustomEmailScan = (
     term: string,
-    scope: "both" | "subject" | "from",
+    scope: "both" | "subject" | "from" | "keywords",
     days: number,
     unreadOnly: boolean,
-    savedName?: string
+    savedName?: string,
+    pinToWatchlist = saveToWatchlist,
   ) => {
     if (!term.trim()) return;
     const scopeDesc =
@@ -939,11 +933,11 @@ function Index() {
         ? `in the subject line`
         : scope === "from"
         ? `from sender name or email address`
-        : `in the subject line or sender name`;
+        : scope === "keywords" ? `anywhere in the message body` : `in the subject line or sender name`;
     const timeDesc = days > 0 ? `within the last ${days} days` : `all time`;
     const unreadDesc = unreadOnly ? ` (unread only)` : ``;
 
-    if (saveToWatchlist && !savedName) {
+    if (pinToWatchlist && !savedName) {
       const newWatch: CustomWatch = {
         id: `watch_${Date.now()}`,
         name: term.trim(),
@@ -957,11 +951,15 @@ function Index() {
       ]);
     }
 
+    const gmailQuery = scope === "subject" ? `subject:"${term.trim()}"` : scope === "from" ? `from:${term.trim()}` : `"${term.trim()}"`;
     send(
-      `Search my emails for "${term.trim()}" ${scopeDesc} ${timeDesc}${unreadDesc}. Read the full contents of up to 5 matching emails. Group them with date, sender, subject and a short summary; then list key links, required actions, deadlines, and event details.`
-    );
-    setShowEmailFilterDialog(false);
+      `Use the Gmail search query ${gmailQuery}. Search matching emails ${scopeDesc} ${timeDesc}${unreadDesc}. Read the full contents of up to 5 matching emails. Group the results into Summary & Key Points, Tasks & Deadlines, and Events & Invitations.`
+    );    setShowEmailFilterDialog(false);
     setFilterQuery("");
+  };
+
+  const runLatestEmailScan = () => {
+    send("Read the full contents of my 5 most recent unread emails. Group the results into Summary & Key Points, Tasks & Deadlines, and Events & Invitations.");
   };
 
   const removeCustomWatch = (id: string, e: React.MouseEvent) => {
@@ -1834,95 +1832,32 @@ function Index() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className="text-muted-foreground font-medium">Watching:</span>
-              {!hiddenWatches.includes("passport") && (
-<span
-                role="button"
-                onClick={() => send("Scan my emails for any updates from the Passport Authority of India, consulates, visas, or critical authorities, and highlight any required actions.")}
-                className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer"
-                title="Scan Passport Authority emails"
-              >
-                🇮🇳 Passport Authority
-                <button type="button" onClick={(e) => { e.stopPropagation(); setHiddenWatches((h) => [...h, "passport"]); }} className="opacity-50 hover:opacity-100 hover:text-destructive ml-0.5" title="Remove from watchlist" aria-label="Remove Passport Authority"><X className="size-2.5" /></button>
-              </span>)}
-              {!hiddenWatches.includes("events") && (
-<span
-                role="button"
-                onClick={() => send("Scan my emails for events, tickets, or bookings I've received, check my calendar, and propose adding any missing ones.")}
-                className="bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer"
-                title="Scan Event Bookings"
-              >
-                🎟️ Event Bookings
-                <button type="button" onClick={(e) => { e.stopPropagation(); setHiddenWatches((h) => [...h, "events"]); }} className="opacity-50 hover:opacity-100 hover:text-destructive ml-0.5" title="Remove from watchlist" aria-label="Remove Event Bookings"><X className="size-2.5" /></button>
-              </span>)}
+              {customWatches.length === 0 && <span className="text-muted-foreground">No saved filters yet</span>}
               {customWatches.map((w) => (
-                <span
-                  key={w.id}
-                  onClick={() => runCustomEmailScan(w.term, w.scope, w.days, false, w.name)}
-                  className="group inline-flex items-center gap-1 bg-secondary/80 hover:bg-secondary text-foreground border border-border px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer"
-                  title={`Scan for "${w.term}" (${w.scope === "subject" ? "subject line" : w.scope === "from" ? "sender" : "subject or sender"})`}
-                >
-                  <Search className="size-2.5 text-muted-foreground" />
-                  <span>{w.name}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => removeCustomWatch(w.id, e)}
-                    className="opacity-50 hover:opacity-100 hover:text-destructive transition-opacity ml-0.5"
-                    title="Remove from watchlist"
-                  >
-                    <X className="size-2.5" />
-                  </button>
+                <span key={w.id} onClick={() => runCustomEmailScan(w.term, w.scope, w.days, false, w.name)} className="group inline-flex items-center gap-1 bg-secondary/80 hover:bg-secondary text-foreground border border-border px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer" title={`Scan for "${w.term}"`}>
+                  <Search className="size-2.5 text-muted-foreground" /><span>{w.name}</span>
+                  <button type="button" onClick={(e) => removeCustomWatch(w.id, e)} className="opacity-50 hover:opacity-100 hover:text-destructive transition-opacity ml-0.5" title="Remove from watchlist"><X className="size-2.5" /></button>
                 </span>
               ))}
-              {hiddenWatches.length > 0 && (
-                <button type="button" onClick={() => setHiddenWatches([])} className="text-muted-foreground underline hover:text-foreground">
-                  Restore defaults
-                </button>
-              )}
             </div>
             <div className="flex flex-wrap gap-1.5 pt-1 [&>*]:flex-1">
-              {!hiddenWatches.includes("passport") && (
-<Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-[11px] font-medium border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 cursor-pointer"
-                onClick={() => send("Scan my emails for any updates from the Passport Authority of India, consulates, visas, or critical authorities, and highlight any required actions.")}
-                title="Check for Passport Authority updates"
-              >
-                <ShieldAlert className="size-3 mr-1 text-emerald-600" />
-                Passport
-              </Button>)}
-              {!hiddenWatches.includes("events") && (
-<Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-[11px] font-medium border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
-                onClick={() => send("Scan my emails for events, tickets, or bookings I've received, check my calendar, and propose adding any missing ones.")}
-                title="Scan and auto-book missing events"
-              >
-                <Ticket className="size-3 mr-1 text-primary" />
-                Events
-              </Button>)}
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-[11px] font-medium border-border text-foreground hover:bg-accent cursor-pointer"
-                onClick={() => setShowEmailFilterDialog(true)}
-                title="Targeted scan with subject or sender specifications"
-              >
-                <Filter className="size-3 mr-1 text-muted-foreground" />
-                Search...
-              </Button>
+              <Button variant="outline" size="sm" className="h-7 text-[11px] font-medium border-border text-foreground hover:bg-accent cursor-pointer" onClick={() => setShowEmailFilterDialog(true)} title="Targeted scan"><Filter className="size-3 mr-1 text-muted-foreground" />Search...</Button>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-1.5 h-8 w-full text-[11px] font-medium cursor-pointer"
-              onClick={() => send("Read the full contents of my 5 latest inbox emails. For each, give me a short summary, key points and links, tasks and deadlines, and any event or invitation details. Do not add tasks or book events yet.")}
-              title="Parse full email contents into summaries, tasks and events"
-            >
-              <Mail className="size-3 mr-1" />
-              Parse latest emails
-            </Button>
+            <Button variant="outline" size="sm" className="mt-1.5 h-8 w-full text-[11px] font-medium cursor-pointer" onClick={runLatestEmailScan} title="Parse full email contents"><Mail className="size-3 mr-1" />Parse latest emails</Button>
+            <div className="flex flex-wrap gap-1.5 rounded-lg border border-emerald-500/15 bg-background/50 p-1.5">
+              {(["latest", "subject", "from", "keywords"] as const).map((mode) => (
+                <button key={mode} type="button" onClick={() => setParseMode(mode)} className={`rounded-md px-2 py-1 text-[10px] font-semibold transition-colors ${parseMode === mode ? "bg-emerald-600 text-white" : "text-muted-foreground hover:bg-emerald-500/10"}`}>
+                  {mode === "latest" ? "Latest" : mode === "subject" ? "By Subject" : mode === "from" ? "By Sender" : "By Keywords"}
+                </button>
+              ))}
+            </div>
+            {parseMode !== "latest" && (
+              <div className="flex gap-1.5">
+                <Input value={parseInput} onChange={(e) => setParseInput(e.target.value)} placeholder={parseMode === "subject" ? "Invoice, Meeting, Tickets" : parseMode === "from" ? "billing@stripe.com" : "contract, urgent"} className="h-8 text-xs" />
+                <Button type="button" size="icon" variant="outline" className="size-8 shrink-0" aria-label="Pin filter" title="Pin filter" onClick={() => { if (parseInput.trim()) runCustomEmailScan(parseInput, parseMode, 0, false, undefined, true); }}><Plus className="size-3.5" /></Button>
+                <Button type="button" size="sm" className="h-8 text-xs" disabled={!parseInput.trim()} onClick={() => runCustomEmailScan(parseInput, parseMode, 0, false, undefined, false)}>Parse</Button>
+              </div>
+            )}
           </div>
         </div>
 
