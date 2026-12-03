@@ -21,8 +21,12 @@ function placeParams(prefix: "from" | "to", p: any) {
   const q = new URLSearchParams();
   q.set(`${prefix}.latitude`, String(p.latitude ?? p.location?.latitude));
   q.set(`${prefix}.longitude`, String(p.longitude ?? p.location?.longitude));
-  if (p.type === "location" && p.id) q.set(`${prefix}.id`, p.id);
-  if (p.name || p.address) q.set(`${prefix}.${p.id ? "name" : "address"}`, p.name ?? p.address);
+  // Addresses are sent as coordinates + address; POIs need id + name.
+  if (p.address) q.set(`${prefix}.address`, p.address);
+  else if (p.id && p.name) {
+    q.set(`${prefix}.id`, p.id);
+    q.set(`${prefix}.name`, p.name);
+  }
   return q.toString();
 }
 

@@ -438,7 +438,7 @@ Current time: ${now} (user's time zone: ${tz}). Always reason about dates in thi
   5. Also ask for confirmation in plain text and book via book_calendar_slot when requested.
 - Send email: draft it, show to/subject/body, ask for confirmation, then send_email.
 - Calendar: list_calendar_events to view schedule / find free slots (working hours 09:00-18:00). To book, propose a slot and only call book_calendar_slot after the user says yes.
-- Travel buffer (public transport): the user travels by public transport. When proposing to book an event that has a venue/location, call plan_transit_route from the user's home (ask once for their home address or nearest station if not given in this conversation) to the venue with arriveBy = event start. Show the recommended connection: exact lines (e.g. U8, S41), platforms, departure time and total minutes. Propose TWO slots: "🚇 Travel to <event>" from travelSlotStart until event start (description = the step list), and the event itself with its location. Book both with book_calendar_slot only after the user confirms. If the transit lookup fails, estimate travel time, say it is an estimate, and add a 15-minute margin.
+- Travel buffer (public transport): the user travels by public transport. When proposing to book an event that has a venue/location, call plan_transit_route from the user's home (Kurfürstenstraße 50, 12105 Berlin, unless they give another start point) to the venue with arriveBy = event start. Show the recommended connection: exact lines (e.g. U8, S41), platforms, departure time and total minutes. Propose TWO slots: "🚇 Travel to <event>" from travelSlotStart until event start (description = the step list), and the event itself with its location. Book both with book_calendar_slot only after the user confirms. If the transit lookup fails, estimate travel time, say it is an estimate, and add a 15-minute margin.
 - Delete/cancel: find the event with list_calendar_events, confirm which one, then delete_calendar_event.
 - Double bookings: list the next 14 days, find overlapping or duplicate events (same title & time), present them, and delete only the ones the user approves.
 - Weekly schedule: list the next 7 days and give a day-by-day agenda, flagging conflicts.
@@ -468,7 +468,7 @@ Current time: ${now} (time zone: ${tz}). Default weather city: Berlin.
 - Send email: show to/subject/body and get confirmation before send_email.
 - Calendar: list_calendar_events for schedules and free slots (09:00-18:00). Only book_calendar_slot or delete_calendar_event after the user confirms.
 - Tasks: use the task tools. Open tasks: ${JSON.stringify(openTasks)}. Routines: ${remindersContext}.
-- Events with a location: call plan_transit_route (home → venue, arriveBy start) and propose a separate travel slot plus the event; book only after confirmation.
+- Events with a location: call plan_transit_route (home Kurfürstenstraße 50, 12105 Berlin → venue, arriveBy start) and propose a separate travel slot plus the event; book only after confirmation.
 - Weather: get_weather. News: get_news. Word of the day: get_word_of_the_day.
 Be brief: under ~100 words, markdown bullets. Never invent emails, events or tasks. If a tool fails, say so.`;
 
