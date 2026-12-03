@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createAssistantResponse } from "./ai-chat.server";
 import { createEvent, deleteEvent, listEvents, readEmailContents, searchEmails, sendEmail } from "./google.server";
 import { getNews, getWeather, getWordOfDay, logArticulationPractice } from "./info.server";
+import { planTransitRoute } from "./transit.server";
 import { logTaskToGoogleDocs, type Task } from "./tasks";
 
 const MODEL = "openai/gpt-6-astra";
@@ -298,6 +299,24 @@ export async function handleChat(request: Request) {
         }
       },
     }),
+    plan_transit_route: tool({
+      description:
+        "Live Berlin/Brandenburg public transport route (BVG/VBB: U-Bahn, S-Bahn, tram, bus, regional trains) with exact lines, platforms, departure times and travel minutes. Use before booking any event that has a location.",
+      inputSchema: z.object({
+        from: z.string().describe("Start address, place or station (usually the user's home)"),
+        to: z.string().describe("Event venue address, place or station"),
+        arriveBy: z.string().nullable().describe("ISO datetime with offset to arrive by (event start)"),
+        departAt: z.string().nullable(),
+      }),
+      execute: async (input) => {
+        try {
+          return await planTransitRoute(input);
+        } catch (err: any) {
+          console.error("plan_transit_route error:", err);
+          return { error: err?.message || "Transit lookup failed." };
+        }
+      },
+    }),
     get_weather: tool({
       description: "Live weather now plus a 3-day forecast for a city.",
       inputSchema: z.object({ city: z.string() }),
@@ -419,6 +438,7 @@ Current time: ${now} (user's time zone: ${tz}). Always reason about dates in thi
   5. Also ask for confirmation in plain text and book via book_calendar_slot when requested.
 - Send email: draft it, show to/subject/body, ask for confirmation, then send_email.
 - Calendar: list_calendar_events to view schedule / find free slots (working hours 09:00-18:00). To book, propose a slot and only call book_calendar_slot after the user says yes.
+- Travel buffer (public transport): the user travels by public transport. When proposing to book an event that has a venue/location, call plan_transit_route from the user's home (ask once for their home address or nearest station if not given in this conversation) to the venue with arriveBy = event start. Show the recommended connection: exact lines (e.g. U8, S41), platforms, departure time and total minutes. Propose TWO slots: "🚇 Travel to <event>" from travelSlotStart until event start (description = the step list), and the event itself with its location. Book both with book_calendar_slot only after the user confirms. If the transit lookup fails, estimate travel time, say it is an estimate, and add a 15-minute margin.
 - Delete/cancel: find the event with list_calendar_events, confirm which one, then delete_calendar_event.
 - Double bookings: list the next 14 days, find overlapping or duplicate events (same title & time), present them, and delete only the ones the user approves.
 - Weekly schedule: list the next 7 days and give a day-by-day agenda, flagging conflicts.
@@ -448,6 +468,7 @@ Current time: ${now} (time zone: ${tz}). Default weather city: Berlin.
 - Send email: show to/subject/body and get confirmation before send_email.
 - Calendar: list_calendar_events for schedules and free slots (09:00-18:00). Only book_calendar_slot or delete_calendar_event after the user confirms.
 - Tasks: use the task tools. Open tasks: ${JSON.stringify(openTasks)}. Routines: ${remindersContext}.
+- Events with a location: call plan_transit_route (home → venue, arriveBy start) and propose a separate travel slot plus the event; book only after confirmation.
 - Weather: get_weather. News: get_news. Word of the day: get_word_of_the_day.
 Be brief: under ~100 words, markdown bullets. Never invent emails, events or tasks. If a tool fails, say so.`;
 
