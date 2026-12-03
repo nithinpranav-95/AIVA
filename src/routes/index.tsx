@@ -954,7 +954,8 @@ function Index() {
     const gmailQuery = scope === "subject" ? `subject:"${term.trim()}"` : scope === "from" ? `from:${term.trim()}` : `"${term.trim()}"`;
     send(
       `Use the Gmail search query ${gmailQuery}. Search matching emails ${scopeDesc} ${timeDesc}${unreadDesc}. Read the full contents of up to 5 matching emails. Group the results into Summary & Key Points, Tasks & Deadlines, and Events & Invitations.`
-    );    setShowEmailFilterDialog(false);
+    );
+    setShowEmailFilterDialog(false);
     setFilterQuery("");
   };
 
