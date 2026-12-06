@@ -1,4 +1,4 @@
-import mascot from "@/assets/aiva-no-bubbles.png";
+import mascot from "@/assets/aiva-3d.png";
 import type { Outfit } from "@/lib/assistant/outfit";
 
 export function AivaMascot({ className, moodClass, meltdown = false, outfit }: {

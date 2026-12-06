@@ -15,6 +15,7 @@ import {
   CloudLightning,
   CloudRain,
   CloudSnow,
+  Copy,
   CopyX,
   Download,
   Filter,
@@ -88,6 +89,17 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { getOutfit } from "@/lib/assistant/outfit";
 import { AivaMascot } from "@/components/aiva-mascot";
+
+function CopyWordButton({ word }: { word: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button type="button" aria-label={`Copy ${word}`}
+      onClick={async () => { try { await navigator.clipboard.writeText(word); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ } }}
+      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-primary cursor-pointer">
+      {copied ? <><CheckCircle2 className="size-3.5 text-primary" />Copied!</> : <Copy className="size-3.5" />}
+    </button>
+  );
+}
 import {
   createBadgeForWeek,
   formatTimeRemaining,
@@ -1896,7 +1908,7 @@ function Index() {
           {currentWord ? (
             <div className="rounded-lg border bg-card p-3 shadow-xs">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-base text-primary">{currentWord}</span>
+                <span className="flex items-center gap-1"><span className="font-bold text-base text-primary">{currentWord}</span><CopyWordButton word={currentWord} /></span>
                 <UIBadge variant="secondary" className="text-[10px] bg-primary/10 text-primary border-primary/20">Merriam-Webster</UIBadge>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
