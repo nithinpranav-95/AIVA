@@ -15,3 +15,4 @@
 - Derive task accountability locally with getTaskAccountability and render all mascot instances through AivaMascot. Why: task completion immediately clears visual stress without extra model calls, with consistent reduced-motion support.
 - Keep Sanctuary as the initial view and the planner as its click destination; render the existing connected conversation beside the task panels, stacking on narrow screens. Why: keeps chat accessible without duplicating conversation or task state.
 - Public transport routing uses the free keyless BVG/VBB API via plan_transit_route in transit.server.ts; pure buffer/step helpers live in transit.ts. Why: exact Berlin lines without a Maps key.
+- Berlin career-event discovery reads public schema.org event data from Luma and Meetup in events.server.ts; pure parsing/filtering lives in events.ts. Why: professional event search without paid event APIs, while keeping source links for verification.

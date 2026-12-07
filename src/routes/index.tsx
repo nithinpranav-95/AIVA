@@ -225,6 +225,7 @@ const QUICK = [
   { icon: Mail, label: "Parse unread email", prompt: "Read the full contents of my 5 most recent unread emails. For each, give me a short summary, key points and links, tasks and deadlines, and any event or invitation details. Do not add tasks or book events yet." },
   { icon: CalendarDays, label: "My next 7 days", prompt: "Give me my schedule for the next 7 days." },
   { icon: CalendarPlus, label: "Schedule my tasks", prompt: "Schedule my open tasks into free slots on my Google Calendar. Propose the slots first and wait for my confirmation before booking." },
+  { icon: Ticket, label: "Berlin tech events", prompt: "Find upcoming Berlin AI, product management, startup, business and networking events from Luma and Meetup for the next 30 days. Include dates, venues and RSVP links; do not book anything yet." },
   { icon: BookOpen, label: "Word of the day", prompt: "Give me today's word of the day with definition and an example. Tell me to take 1 minute to research it before I speak about it for articulation practice." },
   { icon: Mic, label: "Articulation practice", prompt: "Give me a rich vocabulary word for articulation practice. Explain its definition and nuances, and tell me to take 1 minute to research it before I speak about it." },
 ];
@@ -234,6 +235,9 @@ const TOOL_META: Record<string, { label: string; icon: typeof Mail }> = {
   read_email_content: { label: "Parsing full email contents", icon: Mail },
   list_calendar_events: { label: "Checking your calendar", icon: CalendarDays },
   book_calendar_slot: { label: "Booking a calendar slot", icon: CalendarPlus },
+  find_tech_events: { label: "Finding Berlin career events", icon: Ticket },
+  prepare_event_with_travel: { label: "Planning your event and BVG journey", icon: CalendarPlus },
+  plan_transit_route: { label: "Finding your BVG route", icon: CalendarPlus },
   list_tasks: { label: "Looking at your tasks", icon: ListTodo },
   add_task: { label: "Adding tasks", icon: Plus },
   update_task: { label: "Updating a task", icon: CheckSquare },
@@ -1126,6 +1130,15 @@ function Index() {
   };
 
   const [chatOpen, setChatOpen] = useState(false);
+
+  // Entering Planner Mode always lands on the header, regardless of the previous scroll position.
+  useEffect(() => {
+    if (!chatOpen) return;
+    window.scrollTo(0, 0);
+    const frame = window.requestAnimationFrame(() => window.scrollTo(0, 0));
+    return () => window.cancelAnimationFrame(frame);
+  }, [chatOpen]);
+
   const assistantRef = useRef<HTMLElement>(null);
   const focusAssistant = () => {
     assistantRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
