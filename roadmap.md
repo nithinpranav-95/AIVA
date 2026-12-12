@@ -6,3 +6,5 @@
 - [x] Verify event discovery, travel-slot rules, and the Sanctuary-to-Planner scroll behavior.
 - [x] Add direct RSVP links to event cards and require clickable source links in event chat responses.
 - [x] Verify event links on desktop and mobile without making calendar bookings (test event replies); live search completed but returned no matching listings.
+- [x] Expand free Meetup topic searches alongside Luma, preserving direct event links and partial-source results.
+- [x] Verify expanded coverage, deduplication and source failures: 9 tests pass; direct live collector returned 8 events with exact links and no source errors. Planner chat completed without page errors but returned no listings in its runtime; individual event links were not verified there.
