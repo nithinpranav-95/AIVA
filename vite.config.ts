@@ -6,10 +6,12 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { loadEnv, type ConfigEnv } from "vite";
-import { publicBackendDefines } from "./src/config/public-backend-env";
+import { publicBackendDefines, publicCloudConnection } from "./src/config/public-backend-env";
 
 export default (env: ConfigEnv) => {
-  const publicEnv = loadEnv(env.mode, process.cwd(), "VITE_");
+  // Deployment staging can omit dot-env files; never ship an unconfigured browser client.
+  // Managed preview/deployment overrides still take precedence over these public defaults.
+  const publicEnv = { ...publicCloudConnection, ...loadEnv(env.mode, process.cwd(), "VITE_") };
   return defineConfig({
     vite: { define: publicBackendDefines(publicEnv) },
     tanstackStart: {
