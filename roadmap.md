@@ -8,3 +8,5 @@
 - [x] Verify event links on desktop and mobile without making calendar bookings (test event replies); live search completed but returned no matching listings.
 - [x] Expand free Meetup topic searches alongside Luma, preserving direct event links and partial-source results.
 - [x] Verify expanded coverage, deduplication and source failures: 9 tests pass; direct live collector returned 8 events with exact links and no source errors. Planner chat completed without page errors but returned no listings in its runtime; individual event links were not verified there.
+
+- [x] Use all twelve approved weather costumes with automatic matching; 16 tests pass, all 12 images load, and winter/rain/sunny views verified on phone and desktop.

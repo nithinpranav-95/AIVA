@@ -1,5 +1,6 @@
 import mascot from "@/assets/aiva-3d.png";
 import type { Outfit } from "@/lib/assistant/outfit";
+import { wardrobe } from "@/lib/assistant/wardrobe";
 
 export function AivaMascot({ className, moodClass, meltdown = false, outfit }: {
   className: string;
@@ -7,13 +8,16 @@ export function AivaMascot({ className, moodClass, meltdown = false, outfit }: {
   meltdown?: boolean;
   outfit?: Outfit | null;
 }) {
+  const costume = outfit?.costume;
+  const image = costume ? wardrobe[costume] : mascot;
   return (
     <span className={`relative inline-block shrink-0 ${className}`} style={{ containerType: "inline-size" }}>
-      <img src={mascot} alt="AIVA" width={1024} height={1024}
+      <img src={image} alt="AIVA" title={costume ? `AIVA · ${costume.replaceAll("-", " · ")}` : "AIVA"} width={1024} height={1024}
+        onError={(event) => { if (event.currentTarget.getAttribute("src") !== mascot) event.currentTarget.src = mascot; }}
         className={`h-full w-full object-contain ${meltdown ? "mascot-meltdown" : moodClass}`} />
-      {meltdown && <img src={mascot} alt="" aria-hidden="true" width={1024} height={1024}
+      {meltdown && <img src={image} alt="" aria-hidden="true" width={1024} height={1024}
         className="mascot-glitch-echo absolute inset-0 h-full w-full object-contain" />}
-      {outfit && (
+      {outfit && !costume && (
         <span aria-hidden="true" className={`pointer-events-none absolute inset-0 ${meltdown ? "" : moodClass}`}
           style={{ lineHeight: 1 }}>
           {outfit.head && <span className="absolute left-1/2 top-[2%] -translate-x-1/2 rotate-[-8deg]" style={{ fontSize: "28cqw" }}>{outfit.head}</span>}

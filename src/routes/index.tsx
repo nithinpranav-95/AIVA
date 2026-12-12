@@ -276,7 +276,9 @@ function Index() {
   const [badges, setBadges] = useState<Badge[]>([]);
   const [reminders, setReminders] = useState<DailyReminder[]>([]);
   const [weatherData, setWeatherData] = useState<LiveWeather | null>(null);
-  const outfit = weatherData ? getOutfit(weatherData.now.feelsLikeC, weatherData.now.condition) : null;
+  const [costumeChoice, setCostumeChoice] = useState(0);
+  useEffect(() => { setCostumeChoice(Math.floor(Math.random() * 4)); }, []);
+  const outfit = weatherData ? getOutfit(weatherData.now.feelsLikeC, weatherData.now.condition, costumeChoice) : null;
   const [screenTime, setScreenTime] = useState<ScreenTimeData>({});
   const [offeredBadge, setOfferedBadge] = useState<Badge | null>(null);
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
