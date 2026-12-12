@@ -10,3 +10,5 @@
 - [x] Verify expanded coverage, deduplication and source failures: 9 tests pass; direct live collector returned 8 events with exact links and no source errors. Planner chat completed without page errors but returned no listings in its runtime; individual event links were not verified there.
 
 - [x] Use all twelve approved weather costumes with automatic matching; 16 tests pass, all 12 images load, and winter/rain/sunny views verified on phone and desktop.
+
+- [x] Add six hoodie/polo-neck looks and a seasonal weather-aware picker; 21 tests pass, phone/desktop selection and persistence verified, winter/summer options remain separate.

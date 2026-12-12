@@ -87,8 +87,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getOutfit } from "@/lib/assistant/outfit";
+import { getOutfit, getAvailableOutfits, resolveCostume, type WeatherCostume } from "@/lib/assistant/outfit";
 import { AivaMascot } from "@/components/aiva-mascot";
+import { OutfitPicker } from "@/components/outfit-picker";
 
 function CopyWordButton({ word }: { word: string }) {
   const [copied, setCopied] = useState(false);
@@ -277,8 +278,25 @@ function Index() {
   const [reminders, setReminders] = useState<DailyReminder[]>([]);
   const [weatherData, setWeatherData] = useState<LiveWeather | null>(null);
   const [costumeChoice, setCostumeChoice] = useState(0);
-  useEffect(() => { setCostumeChoice(Math.floor(Math.random() * 4)); }, []);
-  const outfit = weatherData ? getOutfit(weatherData.now.feelsLikeC, weatherData.now.condition, costumeChoice) : null;
+  const [outfitPreference, setOutfitPreference] = useState<string | null>(null);
+  const [berlinMonth, setBerlinMonth] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    setCostumeChoice(Math.floor(Math.random() * 1000));
+    setBerlinMonth(Number(new Intl.DateTimeFormat("en", { timeZone: "Europe/Berlin", month: "numeric" }).format(new Date())));
+    try { setOutfitPreference(localStorage.getItem("aiva.outfitPreference.v1")); } catch { /* Offline storage unavailable. */ }
+  }, []);
+  const availableOutfits = weatherData ? getAvailableOutfits(weatherData.now.feelsLikeC, weatherData.now.condition, berlinMonth) : [];
+  const outfit = weatherData ? {
+    ...getOutfit(weatherData.now.feelsLikeC, weatherData.now.condition),
+    costume: resolveCostume(availableOutfits, outfitPreference, costumeChoice),
+  } : null;
+  function changeOutfit(value: WeatherCostume | null) {
+    setOutfitPreference(value);
+    try {
+      if (value) localStorage.setItem("aiva.outfitPreference.v1", value);
+      else localStorage.removeItem("aiva.outfitPreference.v1");
+    } catch { /* Selection still works without persistent storage. */ }
+  }
   const [screenTime, setScreenTime] = useState<ScreenTimeData>({});
   const [offeredBadge, setOfferedBadge] = useState<Badge | null>(null);
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
@@ -1827,6 +1845,7 @@ function Index() {
                   </div>
                 )}
                 {outfit && <div className="text-xs font-medium mt-1">👕 {outfit.tip}</div>}
+                {outfit && <OutfitPicker available={availableOutfits} active={outfit.costume} preference={outfitPreference} onChange={changeOutfit} />}
               </div>
               <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-amber-500/10 text-amber-500 shrink-0">
                 <IconComp className="size-8 text-amber-500 animate-pulse" />

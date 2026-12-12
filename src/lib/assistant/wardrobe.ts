@@ -12,7 +12,20 @@ import winter_minimal from "@/assets/wardrobe/winter-minimal.asset.json";
 import winter_playful from "@/assets/wardrobe/winter-playful.asset.json";
 import winter_props from "@/assets/wardrobe/winter-props.asset.json";
 
+import forest_hoodie from "@/assets/wardrobe/forest-hoodie.asset.json";
+import black_hoodie from "@/assets/wardrobe/black-hoodie.asset.json";
+import teddy_hoodie from "@/assets/wardrobe/teddy-hoodie.asset.json";
+import ivory_rollneck from "@/assets/wardrobe/ivory-rollneck.asset.json";
+import burgundy_halfzip from "@/assets/wardrobe/burgundy-halfzip.asset.json";
+import black_cableknit from "@/assets/wardrobe/black-cableknit.asset.json";
+
 export const wardrobe: Record<WeatherCostume, string> = {
+  "forest-hoodie": forest_hoodie.url,
+  "black-hoodie": black_hoodie.url,
+  "teddy-hoodie": teddy_hoodie.url,
+  "ivory-rollneck": ivory_rollneck.url,
+  "burgundy-halfzip": burgundy_halfzip.url,
+  "black-cableknit": black_cableknit.url,
   "rain-cozy": rain_cozy.url,
   "rain-minimal": rain_minimal.url,
   "rain-playful": rain_playful.url,

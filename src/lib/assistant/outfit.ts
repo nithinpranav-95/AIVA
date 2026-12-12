@@ -8,7 +8,35 @@ export type Outfit = {
 };
 
 export const COSTUME_STYLES = ["cozy", "props", "minimal", "playful"] as const;
-export type WeatherCostume = `${"winter" | "rain" | "sunny"}-${typeof COSTUME_STYLES[number]}`;
+export const KNITWEAR = ["forest-hoodie", "black-hoodie", "teddy-hoodie", "ivory-rollneck", "burgundy-halfzip", "black-cableknit"] as const;
+export type WeatherCostume = `${"winter" | "rain" | "sunny"}-${typeof COSTUME_STYLES[number]}` | typeof KNITWEAR[number];
+
+export const COSTUME_LABELS: Record<WeatherCostume, string> = {
+  "winter-cozy": "Cozy knitwear", "winter-props": "Earmuffs & cocoa", "winter-minimal": "Beanie & scarf", "winter-playful": "Bear hood",
+  "rain-cozy": "Yellow raincoat", "rain-props": "Clear umbrella", "rain-minimal": "Forest raincoat", "rain-playful": "Duck raincoat",
+  "sunny-cozy": "Sun hat & shades", "sunny-props": "Hat & iced drink", "sunny-minimal": "Sun visor", "sunny-playful": "Daisy sun hat",
+  "forest-hoodie": "Forest hoodie", "black-hoodie": "NITHIN black hoodie", "teddy-hoodie": "Blue teddy hoodie",
+  "ivory-rollneck": "Ivory polo-neck", "burgundy-halfzip": "Burgundy half-zip", "black-cableknit": "NITHIN black polo-neck",
+};
+
+/** Month is Berlin's calendar month, 1–12. Winter/summer wardrobes never mix. */
+export function getAvailableOutfits(feelsLikeC: number, condition: string, month?: number): WeatherCostume[] {
+  const wet = /rain|drizzle|shower|thunder|hail/.test(condition.toLowerCase());
+  if (wet && !/snow|sleet/.test(condition.toLowerCase())) return COSTUME_STYLES.map((style): WeatherCostume => `rain-${style}`);
+  const winter = month === 11 || month === 12 || month === 1 || month === 2 || month === 3;
+  const summer = month === 6 || month === 7 || month === 8;
+  if (winter || (!summer && (feelsLikeC < 18 || /snow|sleet/i.test(condition)))) {
+    return [...KNITWEAR, ...COSTUME_STYLES.map((style): WeatherCostume => `winter-${style}`)];
+  }
+  return COSTUME_STYLES.map((style): WeatherCostume => `sunny-${style}`);
+}
+
+export function resolveCostume(available: WeatherCostume[], preference: string | null, choice: number): WeatherCostume {
+  const preferred = available.find(value => value === preference);
+  if (preferred) return preferred;
+  const index = Number.isFinite(choice) ? Math.abs(Math.floor(choice)) % available.length : 0;
+  return available[index] ?? "winter-cozy";
+}
 
 /** Rain takes priority; cold or snow gets winter clothes, otherwise a light sunny look. */
 export function getWeatherCostume(feelsLikeC: number, condition: string, choice = 0): WeatherCostume {
