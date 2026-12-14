@@ -17,22 +17,26 @@ export type Database = {
       user_stores: {
         Row: {
           client_id: string | null
-          reminders: Json
-          tasks: Json
+          practice_log: NonNullable<Json>
+          reminders: NonNullable<Json>
+          tasks: NonNullable<Json>
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           client_id?: string | null
-          reminders?: Json
-          tasks?: Json
+          practice_log?: NonNullable<Json>
+          reminders?: NonNullable<Json>
+          tasks?: NonNullable<Json>
           updated_at?: string
           user_id: string
         }
         Update: {
           client_id?: string | null
-          reminders?: Json
-          tasks?: Json
+          practice_log?: NonNullable<Json>
+          reminders?: NonNullable<Json>
+          tasks?: NonNullable<Json>
           updated_at?: string
           user_id?: string
         }

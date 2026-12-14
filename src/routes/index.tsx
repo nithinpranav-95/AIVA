@@ -115,7 +115,7 @@ import {
 } from "@/lib/assistant/tasks";
 import { formatScreenTime, getTodayKey, type ScreenTimeData } from "@/lib/assistant/screentime";
 import { DailyReminder, formatReminderRange, formatReminderDaysRecord } from "@/lib/assistant/reminders";
-import { useCloudSync } from "@/lib/assistant/use-cloud-sync";
+import { useCloudSync, type PracticeEntry } from "@/lib/assistant/use-cloud-sync";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -161,7 +161,6 @@ type CustomWatch = {
 type WordLogEntry = { word: string; date: string };
 
 // One recorded articulation speech, kept in the word journal
-type PracticeEntry = { id: string; date: string; time: string; word: string; speech: string; seconds: number };
 
 function escapeHtml(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -445,7 +444,11 @@ function Index() {
     localStorage.setItem(REMINDER_KEY, JSON.stringify(reminders));
   }, [tasks, reminders, loaded]);
 
-  const cloud = useCloudSync({ loaded, tasks, reminders, setTasks, setReminders });
+  const cloud = useCloudSync({ loaded, tasks, reminders, practiceLog, setTasks, setReminders, setPracticeLog });
+  // Keep this browser's copy of the speeches in step with whatever sync brings in
+  useEffect(() => {
+    if (loaded) localStorage.setItem(PRACTICE_LOG_KEY, JSON.stringify(practiceLog));
+  }, [practiceLog, loaded]);
 
   useEffect(() => {
     if (loaded) localStorage.setItem(BADGE_KEY, JSON.stringify(badges));

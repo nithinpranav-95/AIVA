@@ -1,0 +1,1 @@
+ALTER TABLE public.user_stores ADD COLUMN IF NOT EXISTS practice_log jsonb NOT NULL DEFAULT '[]'::jsonb;

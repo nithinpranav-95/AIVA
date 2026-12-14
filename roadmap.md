@@ -12,3 +12,4 @@
 - [x] Use all twelve approved weather costumes with automatic matching; 16 tests pass, all 12 images load, and winter/rain/sunny views verified on phone and desktop.
 
 - [x] Add six hoodie/polo-neck looks and a seasonal weather-aware picker; 21 tests pass, phone/desktop selection and persistence verified, winter/summer options remain separate.
+- [x] Sync Articulation Practice speeches to the signed-in account (append-only merge).

@@ -22,7 +22,7 @@
     "@ai-sdk/openai": "^4.0.78",
     "@ai-sdk/react": "^4.0.125",
     "@hookform/resolvers": "^5.2.2",
-    "@lovable.dev/ai-gateway": "^0.1.14",
+    "@lovable.dev/ai-gateway": "0.2.1",
     "@lovable.dev/cloud-auth-js": "^1.1.2",
     "@openuidev/react-lang": "^1.0.1",
     "@openuidev/react-ui": "^0.18.1",
