@@ -13,3 +13,4 @@
 
 - [x] Add six hoodie/polo-neck looks and a seasonal weather-aware picker; 21 tests pass, phone/desktop selection and persistence verified, winter/summer options remain separate.
 - [x] Sync Articulation Practice speeches to the signed-in account (append-only merge).
+- [x] Show the live weather around AIVA: falling snow, falling rain, blowing wind, and the sun coming out; 5 tests pass and all four verified on the home screen with stubbed weather.

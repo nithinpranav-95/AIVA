@@ -1,17 +1,21 @@
 import mascot from "@/assets/aiva-3d.png";
 import type { Outfit } from "@/lib/assistant/outfit";
 import { wardrobe } from "@/lib/assistant/wardrobe";
+import type { WeatherScene } from "@/lib/assistant/weather-scene";
+import { AivaWeatherBack, AivaWeatherFront } from "@/components/aiva-weather";
 
-export function AivaMascot({ className, moodClass, meltdown = false, outfit }: {
+export function AivaMascot({ className, moodClass, meltdown = false, outfit, weather }: {
   className: string;
   moodClass: string;
   meltdown?: boolean;
   outfit?: Outfit | null;
+  weather?: WeatherScene | null;
 }) {
   const costume = outfit?.costume;
   const image = costume ? wardrobe[costume] : mascot;
   return (
     <span className={`relative inline-block shrink-0 ${className}`} style={{ containerType: "inline-size" }}>
+      {weather && <AivaWeatherBack scene={weather} />}
       <img src={image} alt="AIVA" title={costume ? `AIVA · ${costume.replaceAll("-", " · ")}` : "AIVA"} width={1024} height={1024}
         onError={(event) => { if (event.currentTarget.getAttribute("src") !== mascot) event.currentTarget.src = mascot; }}
         className={`h-full w-full object-contain ${meltdown ? "mascot-meltdown" : moodClass}`} />
@@ -26,6 +30,7 @@ export function AivaMascot({ className, moodClass, meltdown = false, outfit }: {
           {outfit.hand && <span className="absolute right-[-4%] top-[30%] rotate-[12deg]" style={{ fontSize: "34cqw" }}>{outfit.hand}</span>}
         </span>
       )}
+      {weather && <AivaWeatherFront scene={weather} />}
     </span>
   );
 }

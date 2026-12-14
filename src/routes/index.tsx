@@ -89,6 +89,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { getOutfit, getAvailableOutfits, resolveCostume, type WeatherCostume } from "@/lib/assistant/outfit";
 import { AivaMascot } from "@/components/aiva-mascot";
+import { getWeatherScene } from "@/lib/assistant/weather-scene";
 import { OutfitPicker } from "@/components/outfit-picker";
 
 function CopyWordButton({ word }: { word: string }) {
@@ -289,6 +290,7 @@ function Index() {
     ...getOutfit(weatherData.now.feelsLikeC, weatherData.now.condition),
     costume: resolveCostume(availableOutfits, outfitPreference, costumeChoice),
   } : null;
+  const weatherScene = weatherData ? getWeatherScene(weatherData.now.condition, weatherData.now.windKmh) : null;
   function changeOutfit(value: WeatherCostume | null) {
     setOutfitPreference(value);
     try {
@@ -1215,7 +1217,7 @@ function Index() {
           onClick={() => setChatOpen(true)}
           className="flex size-[min(80vmin,calc(100dvh-10rem))] cursor-pointer items-center justify-center p-0 hover:bg-transparent"
         >
-          <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="h-full w-full" />
+          <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} weather={weatherScene} className="h-full w-full" />
         </Button>
       </div>
     );
@@ -1226,7 +1228,7 @@ function Index() {
       <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
         <div className="flex min-w-0 items-center gap-3">
           <Button variant="ghost" className="size-12 shrink-0 p-0" aria-label="Back to Sanctuary" title="Back to Sanctuary" onClick={() => setChatOpen(false)}>
-            <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-12" />
+            <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} weather={weatherScene} className="size-12" />
           </Button>
           <div>
             <h1 className="text-2xl font-semibold">Planner Mode</h1>
@@ -2051,7 +2053,7 @@ function Index() {
         <header className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
           <div className="flex items-center gap-3">
             <Button variant="ghost" className="size-14 p-0" type="button" aria-label="Focus chat" title="Focus chat" onClick={focusAssistant}>
-              <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-14" />
+              <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} weather={weatherScene} className="size-14" />
             </Button>
             <div>
               <h2 className="text-xl font-semibold leading-tight">AIVA Chat</h2>
@@ -2152,7 +2154,7 @@ function Index() {
           <ConversationContent className="mx-auto w-full max-w-3xl">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center gap-6 py-10 text-center">
-                <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-36" />
+                <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} weather={weatherScene} className="size-36" />
                 <div>
                   <h2 className="text-3xl font-semibold">Good to see you.</h2>
                   <p className="mt-2 text-muted-foreground">
@@ -2679,7 +2681,7 @@ function Index() {
         </div>
       </aside>
       <Button variant="ghost" className="fixed bottom-5 right-5 z-30 size-20 p-0 hover:bg-transparent" aria-label="Talk to AIVA" title="Talk to AIVA" onClick={() => focusAssistant()}>
-        <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} className="size-20" />
+        <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} weather={weatherScene} className="size-20" />
       </Button>
     </div>
   );
