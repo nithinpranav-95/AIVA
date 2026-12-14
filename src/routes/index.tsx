@@ -365,6 +365,7 @@ function Index() {
   const [speaking, setSpeaking] = useState(false);
   const [clock, setClock] = useState(() => new Date());
   const recogRef = useRef<Recog | null>(null);
+  const micActiveRef = useRef(false);
   const spokenRef = useRef<Set<string>>(new Set());
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -775,7 +776,9 @@ function Index() {
 
   const toggleMic = () => {
     if (recording) return;
-    if (listening) {
+    if (micActiveRef.current || listening) {
+      // Only a second click on the mic ends listening and sends what was said
+      micActiveRef.current = false;
       recogRef.current?.stop();
       return;
     }
@@ -786,28 +789,49 @@ function Index() {
       return;
     }
     window.speechSynthesis?.cancel();
-    const r = new Ctor();
-    r.lang = navigator.language || "en-US";
-    r.interimResults = true;
-    r.continuous = false;
-    let finalText = "";
-    r.onresult = (e) => {
-      let t = "";
-      for (let i = 0; i < e.results.length; i++) {
-        const res = e.results[i]!;
-        t += res[0]?.transcript ?? "";
-        if (res.isFinal) finalText = t;
-      }
-      setInput(t);
+    let committed = "";
+    let fatal = false;
+
+    const listen = () => {
+      const r = new Ctor();
+      r.lang = navigator.language || "en-US";
+      r.interimResults = true;
+      r.continuous = true;
+      let sessionText = "";
+      r.onresult = (e) => {
+        let t = "";
+        for (let i = 0; i < e.results.length; i++) {
+          const res = e.results[i]!;
+          t += `${res[0]?.transcript ?? ""}${res.isFinal ? " " : ""}`;
+        }
+        sessionText = t;
+        setInput(`${committed}${t}`);
+      };
+      r.onerror = (e) => {
+        // Silence is not a failure; anything else (blocked mic, network) ends listening
+        if (e.error !== "no-speech") fatal = true;
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          setErrorText("AIVA can't use your microphone. Allow microphone access for this site and try again.");
+        }
+      };
+      r.onend = () => {
+        committed += sessionText;
+        // The browser ends a session after a pause; keep listening until the mic is clicked again
+        if (micActiveRef.current && !fatal) {
+          listen();
+          return;
+        }
+        micActiveRef.current = false;
+        setListening(false);
+        if (committed.trim()) send(committed.trim());
+      };
+      recogRef.current = r;
+      r.start();
     };
-    r.onerror = () => setListening(false);
-    r.onend = () => {
-      setListening(false);
-      if (finalText.trim()) send(finalText);
-    };
-    recogRef.current = r;
+
+    micActiveRef.current = true;
     setListening(true);
-    r.start();
+    listen();
   };
 
   // Record a full articulation speech: keeps listening through pauses until stopped, then saves it to the journal
@@ -821,7 +845,10 @@ function Index() {
       setErrorText("Voice recording isn't supported in this browser. Try Chrome or Edge.");
       return;
     }
-    if (listening) recogRef.current?.stop();
+    if (listening) {
+      micActiveRef.current = false;
+      recogRef.current?.stop();
+    }
     window.speechSynthesis?.cancel();
     stopVoice();
     const startedAt = Date.now();
