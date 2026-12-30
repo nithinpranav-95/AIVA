@@ -1,9 +1,10 @@
-import { createLibrary, defineComponent, useRenderNode, useTriggerAction } from "@openuidev/react-lang";
+import { createLibrary, defineComponent, useRenderNode } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import React from "react";
 import { AlertCircle, Calendar, CheckCircle2, ExternalLink, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getEventLink } from "@/lib/assistant/event-link";
+import { useAivaActions } from "@/components/aiva-action-context";
 
 /**
  * Container Card Component
@@ -99,8 +100,8 @@ export const EventProposalCard = defineComponent({
     url: z.string().optional().describe("Exact original event RSVP URL from the tool result or email; never invent a URL"),
   }),
   component: ({ props }) => {
-    const triggerAction = useTriggerAction();
-    const [booked, setBooked] = React.useState(false);
+    const actions = useAivaActions();
+    const [requested, setRequested] = React.useState(false);
     const eventLink = getEventLink(props.url);
 
     return (
@@ -131,15 +132,17 @@ export const EventProposalCard = defineComponent({
         <Button
           type="button"
           size="sm"
-          disabled={booked}
+          disabled={!actions || actions.busy}
           onClick={() => {
-            setBooked(true);
-            triggerAction(`Book to Calendar: ${props.title} at ${props.datetime}${props.location ? ` (${props.location})` : ""}`);
+            if (!actions || actions.busy) return;
+            setRequested(true);
+            actions.request(`Prepare a calendar proposal for ${props.title} at ${props.datetime}${props.location ? ` (${props.location})` : ""}${eventLink ? `. Source: ${eventLink.url}` : ""}. Show the exact slots and ask for my confirmation. This click is NOT confirmation to book.`);
           }}
           className="shrink-0 text-xs"
         >
-          {booked ? "✓ Added" : "Add to Calendar"}
+          {requested ? (actions?.error ? "Retry proposal" : actions?.busy ? "Preparing…" : "Review in chat") : "Add to Calendar"}
         </Button>
+        {requested && !actions?.busy && !actions?.error && <p className="w-full text-xs text-muted-foreground">Check the proposal in chat. Nothing is booked by this button.</p>}
         </div>
       </div>
     );
@@ -159,18 +162,21 @@ export const TaskItemCard = defineComponent({
     done: z.boolean().optional().describe("Whether task is currently finished"),
   }),
   component: ({ props }) => {
-    const triggerAction = useTriggerAction();
-    const [isDone, setIsDone] = React.useState(Boolean(props.done));
+    const actions = useAivaActions();
+    const matches = actions?.tasks.filter(t => t.title === props.title) ?? [];
+    const task = matches.length === 1 ? matches[0] : undefined;
+    const isDone = task?.done ?? Boolean(props.done);
 
     return (
       <div className="my-1.5 flex items-center justify-between gap-3 rounded-lg border border-border bg-card/50 px-3.5 py-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
+            aria-label={`${isDone ? "Reopen" : "Complete"} ${props.title}`}
+            disabled={!task || !actions || actions.busy}
             onClick={() => {
-              const next = !isDone;
-              setIsDone(next);
-              triggerAction(`${next ? "Mark done" : "Mark not done"}: ${props.title}`);
+              if (!task || !actions || actions.busy) return;
+              actions.request(`Use update_task to set done=${!task.done} for task id ${JSON.stringify(task.id)} (${task.title}). Keep all its other fields unchanged.`);
             }}
             className={`size-4 rounded border flex items-center justify-center transition-colors ${
               isDone ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/40 hover:border-primary"

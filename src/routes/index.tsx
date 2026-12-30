@@ -42,7 +42,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
   Conversation,
@@ -90,6 +90,8 @@ import {
 import { getOutfit, getAvailableOutfits, resolveCostume, type WeatherCostume } from "@/lib/assistant/outfit";
 import { AivaMascot } from "@/components/aiva-mascot";
 import { getWeatherScene } from "@/lib/assistant/weather-scene";
+import { AivaActionContext } from "@/components/aiva-action-context";
+import { getTaskView, TASK_FILTERS } from "@/lib/assistant/task-view";
 import { OutfitPicker } from "@/components/outfit-picker";
 
 function CopyWordButton({ word }: { word: string }) {
@@ -119,6 +121,8 @@ import { DailyReminder, formatReminderRange, formatReminderDaysRecord } from "@/
 import { useCloudSync, type PracticeEntry } from "@/lib/assistant/use-cloud-sync";
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): { taskFilter?: string | undefined } =>
+    typeof search["taskFilter"] === "string" ? { taskFilter: search["taskFilter"] } : {},
   head: () => ({
     meta: [
       { title: "AIVA — Your Personal Assistant" },
@@ -273,6 +277,10 @@ function getWeatherIcon(condition?: string) {
 }
 
 function Index() {
+  const { taskFilter = "All" } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
+  const [taskFeedback, setTaskFeedback] = useState("");
   const [tasks, setTasks] = useState<Task[]>([]);
   const [badges, setBadges] = useState<Badge[]>([]);
   const [reminders, setReminders] = useState<DailyReminder[]>([]);
@@ -303,7 +311,7 @@ function Index() {
   const [showBadgesDialog, setShowBadgesDialog] = useState(false);
   const [showRemindersDialog, setShowRemindersDialog] = useState(false);
   const [showCompletedDialog, setShowCompletedDialog] = useState(false);
-  const [isTaskFormExpanded, setIsTaskFormExpanded] = useState(true);
+  const [isTaskFormExpanded, setIsTaskFormExpanded] = useState(false);
   const [newReminderTitle, setNewReminderTitle] = useState("");
   const [newReminderStartDate, setNewReminderStartDate] = useState(() => getTodayKey());
   const [newReminderEndDate, setNewReminderEndDate] = useState(() => getTodayKey());
@@ -1198,6 +1206,9 @@ function Index() {
   };
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done);
+  const taskView = getTaskView(tasks, taskFilter, clock);
+  const focusedTask = open.find(t => t.id === focusTaskId);
+  const displayedTasks = focusedTask ? [focusedTask] : taskView.visible;
   const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   const todayScreenTime = formatScreenTime(screenTime[getTodayKey()] || 0);
 
@@ -1215,16 +1226,20 @@ function Index() {
           type="button"
           aria-label="Open Planner Mode"
           onClick={() => setChatOpen(true)}
-          className="flex size-[min(80vmin,calc(100dvh-10rem))] cursor-pointer items-center justify-center p-0 hover:bg-transparent"
+          className="sanctuary-mascot group relative flex size-[min(80vmin,calc(100dvh-10rem))] cursor-pointer items-center justify-center p-0 hover:bg-transparent"
         >
           <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} weather={weatherScene} className="h-full w-full" />
+          <span className="sanctuary-peek absolute bottom-2 rounded-2xl border border-border bg-card/95 px-5 py-3 text-sm shadow-soft">
+            <span className="block font-semibold">{busy ? "Thinking with you" : listening ? "I'm listening" : accountability.meltdown ? "Let's get back on track" : "Ready when you are"}</span>
+            <span className="block text-xs text-muted-foreground">{open.length} open · {weatherData?.now.condition ?? "Your day, together"} · Open planner</span>
+          </span>
         </Button>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-7xl flex-col gap-4 p-4 pb-28 lg:p-6 lg:pb-28">
+    <div className="planner-enter mx-auto flex min-h-dvh max-w-7xl flex-col gap-4 p-4 pb-28 lg:p-6 lg:pb-28">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
         <div className="flex min-w-0 items-center gap-3">
           <Button variant="ghost" className="size-12 shrink-0 p-0" aria-label="Back to Sanctuary" title="Back to Sanctuary" onClick={() => setChatOpen(false)}>
@@ -2179,7 +2194,9 @@ function Index() {
                           <p key={i} className="whitespace-pre-wrap">{part.text}</p>
                         ) : (
                           <div key={i} className="space-y-1">
-                            <MessageResponse>{part.text}</MessageResponse>
+                            <AivaActionContext.Provider value={{ tasks, busy, error: errorText, request: (text) => { if (!busy) send(text); } }}>
+                              <MessageResponse>{part.text}</MessageResponse>
+                            </AivaActionContext.Provider>
                             <div className="flex items-center gap-1.5 pt-0.5">
                               <Button
                                 variant="ghost"
@@ -2274,7 +2291,7 @@ function Index() {
       </main>
         <div className="min-w-0 space-y-6">
         {/* Highlighted Tasks Card Widget */}
-        <div className="min-h-96 min-w-0 border-b border-primary/20 bg-primary/10 p-4">
+        <div className="min-h-96 min-w-0 rounded-3xl border border-border bg-linear-to-br from-secondary/60 to-card p-5 shadow-soft">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2 text-sm font-bold text-primary">
               <Bell className="size-4 text-primary animate-pulse" />
@@ -2351,7 +2368,7 @@ function Index() {
           )}
         </div>
 
-        <section aria-label="To-dos" className="min-w-0">
+        <section aria-label="To-dos" className="min-w-0 overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
         <div className="border-b px-4 py-3.5 flex flex-wrap gap-3 items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold flex items-center gap-2">
@@ -2437,6 +2454,12 @@ function Index() {
           )}
         </div>
 
+        <div className="task-daily-progress m-4 flex items-center gap-4 rounded-2xl bg-secondary/60 p-4">
+          <div role="progressbar" aria-label="Today's task progress" aria-valuenow={taskView.todayDone} aria-valuemin={0} aria-valuemax={Math.max(1, taskView.todayTotal)} className="task-progress-ring grid size-16 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(var(--primary) ${taskView.todayTotal ? taskView.todayDone / taskView.todayTotal * 360 : 0}deg, var(--border) 0deg)` }}>
+            <span className="grid size-12 place-items-center rounded-full bg-card text-sm font-semibold">{taskView.todayDone}/{taskView.todayTotal}</span>
+          </div>
+          <div><p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Your daily momentum</p><p className="mt-1 font-display text-xl">{taskView.todayTotal > 0 && taskView.todayDone === taskView.todayTotal ? "You did it. Take a breath." : "One small win at a time."}</p><p className="text-xs text-muted-foreground">{taskView.todayTotal ? "To-dos due today" : "No deadlines today — choose your next step."}</p></div>
+        </div>
         <div className="border-b px-4 py-3 bg-muted/30">
           <div className="flex items-center justify-between text-xs mb-1.5">
             <span className="font-medium">This Week ({weeklyStats.total} / {MIN_WEEKLY_TASKS})</span>
@@ -2529,7 +2552,13 @@ function Index() {
           </form>
         )}
 
-        <ul className="flex-1 space-y-1 overflow-y-auto p-4">
+        <div className="flex flex-wrap gap-2 px-4 pt-4" aria-label="Filter to-dos">
+          {TASK_FILTERS.map(filter => <Button key={filter} size="sm" variant={taskFilter === filter ? "default" : "outline"} aria-pressed={taskFilter === filter} className="rounded-full text-xs" onClick={() => { setFocusTaskId(null); void navigate({ search: prev => ({ ...prev, taskFilter: filter === "All" ? undefined : filter }), replace: true, resetScroll: false }); }}>{filter} <span className="opacity-70">{taskView.counts[filter]}</span></Button>)}
+        </div>
+        {focusedTask && <div role="status" className="mx-4 mt-4 flex items-center justify-between gap-2 rounded-xl bg-primary/10 p-3 text-sm"><span>Focus mode · just this next step</span><Button variant="ghost" size="sm" onClick={() => setFocusTaskId(null)}>Show all tasks</Button></div>}
+        <p role="status" aria-live="polite" className="px-4 pt-2 text-xs text-primary">{taskFeedback}</p>
+        <ul className="flex-1 space-y-3 overflow-y-auto p-4">
+          {displayedTasks.length === 0 && open.length > 0 && <li className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">No to-dos in this view. <Button variant="link" size="sm" onClick={() => void navigate({ search: prev => ({ ...prev, taskFilter: undefined }), resetScroll: false })}>Show all</Button></li>}
           {open.length === 0 && (
             <li className="py-8 text-center text-sm text-muted-foreground">
               {done.length > 0 ? (
@@ -2553,17 +2582,21 @@ function Index() {
               )}
             </li>
           )}
-          {open.map((t) => {
+          {displayedTasks.map((t, index) => {
             const timeRemaining = formatTimeRemaining(t.due, t.time, clock);
             const canMove = !t.moved && (!t.due || t.due < getTomorrowDateStr());
 
             return (
-              <li key={t.id} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-muted">
+              <Fragment key={t.id}>
+              {(!displayedTasks[index - 1] || taskView.group(displayedTasks[index - 1]!) !== taskView.group(t)) && <li className="list-none flex items-center gap-2 pt-2 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground"><span className={`size-1.5 rounded-full ${taskView.group(t) === "Overdue" ? "bg-destructive" : "bg-primary"}`} />{taskView.group(t)}{!t.due && " · at your pace"}</li>}
+              <li className={`task-tactile-card group grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-2xl border border-border bg-background/50 p-4 ${t.important ? "task-important" : ""}`}>
+
                 <Checkbox
                   aria-label={`Mark ${t.title} done`}
                   checked={false}
                   className="mt-0.5"
-                  onCheckedChange={(v) =>
+                  onCheckedChange={(v) => {
+                    setTaskFeedback(`Nice work — ${t.title} completed.`);
                     setTasks((all) =>
                       all.map((x) => {
                         if (x.id !== t.id) return x;
@@ -2587,8 +2620,8 @@ function Index() {
                         }
                         return updated;
                       }),
-                    )
-                  }
+                    );
+                  }}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -2615,7 +2648,9 @@ function Index() {
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 transition shrink-0">
+                <div className="col-start-2 flex flex-wrap items-center gap-1 border-t border-border/60 pt-2">
+                  <Button variant="ghost" size="sm" className="h-7 text-xs" aria-label={`Focus on ${t.title}`} onClick={() => setFocusTaskId(t.id)}>Focus</Button>
+                  <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" disabled={busy} aria-label={`Schedule ${t.title}`} onClick={() => { focusAssistant(); send(`Propose a Google Calendar slot for task id ${JSON.stringify(t.id)} (${t.title}). Ask for my confirmation before booking.`); }}><CalendarDays className="size-3.5" />Schedule</Button>
                   <button
                     type="button"
                     aria-label={t.important ? "Unmark important" : "Mark as important"}
@@ -2623,7 +2658,7 @@ function Index() {
                     className={`p-1 rounded transition-colors cursor-pointer ${
                       t.important
                         ? "text-amber-500 opacity-100 hover:text-amber-600"
-                        : "text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-amber-500"
+                        : "text-muted-foreground hover:text-amber-500"
                     }`}
                     onClick={(e) => toggleTaskImportant(t.id, e)}
                   >
@@ -2660,6 +2695,7 @@ function Index() {
                   </button>
                 </div>
               </li>
+              </Fragment>
             );
           })}
           {open.length > 0 && done.length > 0 && (

@@ -14,3 +14,9 @@
 - [x] Add six hoodie/polo-neck looks and a seasonal weather-aware picker; 21 tests pass, phone/desktop selection and persistence verified, winter/summer options remain separate.
 - [x] Sync Articulation Practice speeches to the signed-in account (append-only merge).
 - [x] Show the live weather around AIVA: falling snow, falling rain, blowing wind, and the sun coming out; 5 tests pass and all four verified on the home screen with stubbed weather.
+
+- [x] Refresh task cards with progress, filters, groups, focus and quick scheduling.
+- [x] Connect chat task/event cards without optimistic success; task checkmarks follow actual task results and event buttons request confirmation in chat.
+- [x] Add Sanctuary status peek and reduced-motion-friendly transitions.
+- [x] Verify interactions on desktop and phone with simulated chat responses, without real calendar writes; 19 targeted tests pass.
+- [x] Apply the required package update; compilation remains green.
