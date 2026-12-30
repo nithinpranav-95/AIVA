@@ -19,6 +19,7 @@ import {
   CopyX,
   Download,
   Filter,
+  Flame,
   ListTodo,
   Mail,
   Mic,
@@ -87,12 +88,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getOutfit, getAvailableOutfits, resolveCostume, type WeatherCostume } from "@/lib/assistant/outfit";
+import { getOutfit, getAvailableOutfits, resolveCostume, type RewardCostume, type WeatherCostume } from "@/lib/assistant/outfit";
 import { AivaMascot } from "@/components/aiva-mascot";
 import { getWeatherScene } from "@/lib/assistant/weather-scene";
 import { AivaActionContext } from "@/components/aiva-action-context";
 import { getTaskView, TASK_FILTERS } from "@/lib/assistant/task-view";
 import { OutfitPicker } from "@/components/outfit-picker";
+import { CelebrationOverlay, playCelebration, RewardsCard, UnlockDialog, type Celebration } from "@/components/aiva-rewards";
+import { dayKey, getNewWins, getProgress, getTaskXp, REWARDS, type Win } from "@/lib/assistant/rewards";
 
 function CopyWordButton({ word }: { word: string }) {
   const [copied, setCopied] = useState(false);
@@ -147,6 +150,8 @@ const TASK_KEY = "sage.tasks.v1";
 const APPLIED_KEY = "sage.appliedTools.v1";
 const MUTE_KEY = "aiva.muted.v1";
 const BADGE_KEY = "sage.badges.v1";
+const WINS_KEY = "aiva.wins.v1";
+const CELEBRATION_SOUND_KEY = "aiva.celebrationSound.v1";
 const SCREENTIME_KEY = "aiva.screentime.v1";
 const CHAT_DATE_KEY = "aiva.chatDate.v1";
 const REMINDER_KEY = "aiva.reminders.v1";
@@ -294,12 +299,21 @@ function Index() {
     try { setOutfitPreference(localStorage.getItem("aiva.outfitPreference.v1")); } catch { /* Offline storage unavailable. */ }
   }, []);
   const availableOutfits = weatherData ? getAvailableOutfits(weatherData.now.feelsLikeC, weatherData.now.condition, berlinMonth) : [];
+  const [wins, setWins] = useState<Win[]>([]);
+  const [celebration, setCelebration] = useState<Celebration | null>(null);
+  const [celebrationSound, setCelebrationSound] = useState(true);
+  const openTaskIdsRef = useRef<Set<string> | null>(null);
+  const rewardsRef = useRef<HTMLDivElement>(null);
+  const [clock, setClock] = useState(() => new Date());
+  const progress = getProgress(wins, dayKey(clock));
+  const unlockedCostumes = progress.unlocked.map(r => r.costume);
+  const wornReward = unlockedCostumes.find(c => c === outfitPreference);
   const outfit = weatherData ? {
     ...getOutfit(weatherData.now.feelsLikeC, weatherData.now.condition),
-    costume: resolveCostume(availableOutfits, outfitPreference, costumeChoice),
-  } : null;
+    costume: wornReward ?? resolveCostume(availableOutfits, outfitPreference, costumeChoice),
+  } : wornReward ? { tip: "", costume: wornReward } : null;
   const weatherScene = weatherData ? getWeatherScene(weatherData.now.condition, weatherData.now.windKmh) : null;
-  function changeOutfit(value: WeatherCostume | null) {
+  function changeOutfit(value: WeatherCostume | RewardCostume | null) {
     setOutfitPreference(value);
     try {
       if (value) localStorage.setItem("aiva.outfitPreference.v1", value);
@@ -373,7 +387,6 @@ function Index() {
   const [muted, setMuted] = useState(false);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const [clock, setClock] = useState(() => new Date());
   const recogRef = useRef<Recog | null>(null);
   const micActiveRef = useRef(false);
   const spokenRef = useRef<Set<string>>(new Set());
@@ -417,6 +430,9 @@ function Index() {
       if (t) setTasks(JSON.parse(t) as Task[]);
       const b = localStorage.getItem(BADGE_KEY);
       if (b) setBadges(JSON.parse(b) as Badge[]);
+      const wn = localStorage.getItem(WINS_KEY);
+      if (wn) setWins(JSON.parse(wn) as Win[]);
+      setCelebrationSound(localStorage.getItem(CELEBRATION_SOUND_KEY) !== "0");
       const r = localStorage.getItem(REMINDER_KEY);
       if (r) setReminders(JSON.parse(r) as DailyReminder[]);
       const w = localStorage.getItem(WORD_KEY);
@@ -455,11 +471,59 @@ function Index() {
     localStorage.setItem(REMINDER_KEY, JSON.stringify(reminders));
   }, [tasks, reminders, loaded]);
 
-  const cloud = useCloudSync({ loaded, tasks, reminders, practiceLog, setTasks, setReminders, setPracticeLog });
+  const cloud = useCloudSync({ loaded, tasks, reminders, practiceLog, wins, setTasks, setReminders, setPracticeLog, setWins });
   // Keep this browser's copy of the speeches in step with whatever sync brings in
   useEffect(() => {
     if (loaded) localStorage.setItem(PRACTICE_LOG_KEY, JSON.stringify(practiceLog));
   }, [practiceLog, loaded]);
+
+  useEffect(() => {
+    if (loaded) localStorage.setItem(WINS_KEY, JSON.stringify(wins));
+  }, [wins, loaded]);
+
+  // Pay out every finished to-do, however it was finished (tick, chat or another device); celebrate only what was finished just now, here.
+  useEffect(() => {
+    if (!loaded) return;
+    const wasOpen = openTaskIdsRef.current;
+    openTaskIdsRef.current = new Set(tasks.filter((t) => !t.done).map((t) => t.id));
+    const fresh = getNewWins(tasks, wins);
+    if (fresh.length === 0) return;
+    const now = new Date();
+    const next = [...wins, ...fresh];
+    setWins(next);
+
+    const justNow = fresh.filter((w) => {
+      const at = tasks.find((t) => t.id === w.id)?.completedAt;
+      return wasOpen?.has(w.id) && at && Math.abs(now.getTime() - new Date(at).getTime()) < 60_000;
+    });
+    if (justNow.length === 0) return;
+    const before = getProgress(wins, dayKey(now));
+    const after = getProgress(next, dayKey(now));
+    const unlocked = after.unlocked.filter((r) => !before.unlocked.includes(r));
+    const levelled = after.level > before.level;
+    const view = getTaskView(tasks, "All", now);
+    const dayDone = justNow.some((w) => tasks.find((t) => t.id === w.id)?.due === dayKey(now)) && view.todayDone === view.todayTotal && view.counts.Overdue === 0;
+    const xp = justNow.reduce((sum, w) => sum + w.xp, 0);
+    const headline = levelled ? `Level ${after.level}!` : dayDone ? "Today’s list is done!" : !before.doneToday ? `${after.streak}-day streak!` : "Nice one!";
+    const detail = levelled || !after.next ? `${after.xp} XP earned so far` : `${after.levelSize - after.levelXp} XP to level ${after.level + 1}`;
+    const big = levelled || dayDone || unlocked.length > 0;
+    setTaskFeedback(`+${xp} XP. ${headline} ${detail}.`);
+    setCelebration({ key: now.getTime(), xp, headline, detail, unlocked, big });
+    if (localStorage.getItem(CELEBRATION_SOUND_KEY) !== "0") playCelebration(big);
+  }, [tasks, wins, loaded]);
+
+  useEffect(() => {
+    // An unlocked outfit waits for the user; everything else clears itself.
+    if (!celebration || celebration.unlocked.length > 0) return;
+    const timer = window.setTimeout(() => setCelebration(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [celebration]);
+
+  const changeCelebrationSound = (on: boolean) => {
+    setCelebrationSound(on);
+    localStorage.setItem(CELEBRATION_SOUND_KEY, on ? "1" : "0");
+    if (on) playCelebration(false);
+  };
 
   useEffect(() => {
     if (loaded) localStorage.setItem(BADGE_KEY, JSON.stringify(badges));
@@ -1231,7 +1295,7 @@ function Index() {
           <AivaMascot moodClass={moodClass} meltdown={accountability.meltdown} outfit={outfit} weather={weatherScene} className="h-full w-full" />
           <span className="sanctuary-peek absolute bottom-2 rounded-2xl border border-border bg-card/95 px-5 py-3 text-sm shadow-soft">
             <span className="block font-semibold">{busy ? "Thinking with you" : listening ? "I'm listening" : accountability.meltdown ? "Let's get back on track" : "Ready when you are"}</span>
-            <span className="block text-xs text-muted-foreground">{open.length} open · {weatherData?.now.condition ?? "Your day, together"} · Open planner</span>
+            <span className="block text-xs text-muted-foreground">{progress.streak > 0 && `${progress.streak}-day streak · `}{open.length} open · {weatherData?.now.condition ?? "Your day, together"} · Open planner</span>
           </span>
         </Button>
       </div>
@@ -1250,13 +1314,20 @@ function Index() {
             <p className="text-sm text-muted-foreground">{today}</p>
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" className="gap-2" title="See your streak and rewards" onClick={() => rewardsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+          <Flame className={`size-4 text-accent ${progress.doneToday ? "fill-accent" : ""}`} /> {progress.streak}-day streak · Level {progress.level}
+        </Button>
         <Button variant="outline" className="gap-2" disabled={busy} onClick={() => {
           focusAssistant();
           send("Schedule my open tasks into free slots on my Google Calendar. Propose the slots first and wait for my confirmation before booking.");
         }}>
           <CalendarPlus className="size-4" /> Schedule my tasks
         </Button>
+        </div>
       </header>
+      {celebration && celebration.unlocked.length === 0 && <CelebrationOverlay celebration={celebration} outfit={outfit} />}
+      <UnlockDialog celebration={celebration} onClose={() => setCelebration(null)} onWear={changeOutfit} />
       {/* Badge Offer Modal */}
       <Dialog open={!!offeredBadge} onOpenChange={(openModal) => !openModal && setOfferedBadge(null)}>
         <DialogContent className="sm:max-w-md text-center">
@@ -1891,8 +1962,8 @@ function Index() {
                     Feels like {Math.round(weatherData.now.feelsLikeC)}°C · Wind {weatherData.now.windKmh} km/h
                   </div>
                 )}
-                {outfit && <div className="text-xs font-medium mt-1">👕 {outfit.tip}</div>}
-                {outfit && <OutfitPicker available={availableOutfits} active={outfit.costume} preference={outfitPreference} onChange={changeOutfit} />}
+                {outfit?.tip && <div className="text-xs font-medium mt-1">👕 {outfit.tip}</div>}
+                {outfit && <OutfitPicker available={availableOutfits} unlocked={unlockedCostumes} active={outfit.costume} preference={outfitPreference} onChange={changeOutfit} />}
               </div>
               <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-amber-500/10 text-amber-500 shrink-0">
                 <IconComp className="size-8 text-amber-500 animate-pulse" />
@@ -2454,11 +2525,9 @@ function Index() {
           )}
         </div>
 
-        <div className="task-daily-progress m-4 flex items-center gap-4 rounded-2xl bg-secondary/60 p-4">
-          <div role="progressbar" aria-label="Today's task progress" aria-valuenow={taskView.todayDone} aria-valuemin={0} aria-valuemax={Math.max(1, taskView.todayTotal)} className="task-progress-ring grid size-16 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(var(--primary) ${taskView.todayTotal ? taskView.todayDone / taskView.todayTotal * 360 : 0}deg, var(--border) 0deg)` }}>
-            <span className="grid size-12 place-items-center rounded-full bg-card text-sm font-semibold">{taskView.todayDone}/{taskView.todayTotal}</span>
-          </div>
-          <div><p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Your daily momentum</p><p className="mt-1 font-display text-xl">{taskView.todayTotal > 0 && taskView.todayDone === taskView.todayTotal ? "You did it. Take a breath." : "One small win at a time."}</p><p className="text-xs text-muted-foreground">{taskView.todayTotal ? "To-dos due today" : "No deadlines today — choose your next step."}</p></div>
+        <div ref={rewardsRef} className="scroll-mt-4">
+          <RewardsCard progress={progress} todayDone={taskView.todayDone} todayTotal={taskView.todayTotal} sound={celebrationSound} onSoundChange={changeCelebrationSound}
+            wardrobeButton={<OutfitPicker available={availableOutfits} unlocked={unlockedCostumes} active={outfit?.costume} preference={outfitPreference} onChange={changeOutfit} label={`Rewards ${progress.unlocked.length}/${REWARDS.length}`} className="" />} />
         </div>
         <div className="border-b px-4 py-3 bg-muted/30">
           <div className="flex items-center justify-between text-xs mb-1.5">
@@ -2594,7 +2663,7 @@ function Index() {
                 <Checkbox
                   aria-label={`Mark ${t.title} done`}
                   checked={false}
-                  className="mt-0.5"
+                  className="size-6 rounded-full border-2 border-primary/50 transition-transform hover:scale-110 hover:bg-primary/15"
                   onCheckedChange={(v) => {
                     setTaskFeedback(`Nice work — ${t.title} completed.`);
                     setTasks((all) =>
@@ -2626,6 +2695,7 @@ function Index() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <p className="text-sm font-medium">{t.title}</p>
+                    {!wins.some(w => w.id === t.id) && <span className="rounded-full bg-accent/25 px-2 py-0.5 text-[11px] font-semibold">+{getTaskXp(t, !accountability.overdue.some(o => o.id === t.id))} XP</span>}
                     {t.important && (
                       <UIBadge
                         variant="secondary"

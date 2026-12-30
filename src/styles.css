@@ -263,7 +263,6 @@
 .task-tactile-card { transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; animation: task-arrive 240ms ease both; }
 .task-tactile-card:hover, .task-tactile-card:focus-within { border-color: var(--primary); box-shadow: 0 6px 20px color-mix(in oklch, var(--primary) 9%, transparent); }
 .task-important { border-inline-start: 3px solid var(--accent); }
-.task-progress-ring { transition: background 250ms ease; }
 .planner-enter { animation: task-arrive 300ms ease both; }
 .sanctuary-mascot { transition: transform 250ms ease; }
 .sanctuary-mascot:hover { transform: translateY(-5px); }
@@ -272,3 +271,38 @@
 .sanctuary-mascot:hover .sanctuary-peek, .sanctuary-mascot:focus-visible .sanctuary-peek { opacity: 1; transform: none; }
 @keyframes task-arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .task-tactile-card, .planner-enter { animation: none; } .task-tactile-card, .sanctuary-mascot, .sanctuary-peek { transition: none; } .sanctuary-mascot:hover, .sanctuary-mascot:active { transform: none; } }
+
+/* Rewards: a quick burst when a to-do is finished, then back to calm. */
+:root {
+  --confetti-1: var(--accent);
+  --confetti-2: oklch(0.62 0.17 255);
+  --confetti-3: oklch(0.74 0.15 160);
+  --confetti-4: oklch(0.68 0.16 30);
+}
+.reward-confetti { position: absolute; left: 50%; top: 45%; pointer-events: none; }
+.reward-confetti i { position: absolute; width: 9px; height: 14px; border-radius: 2px; background: var(--tone); opacity: 0; animation: reward-burst 1.7s cubic-bezier(.15,.7,.3,1) both; }
+.reward-confetti i:nth-child(3n) { width: 10px; height: 10px; border-radius: 50%; }
+@keyframes reward-burst {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(.4); }
+  55% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--turn)) scale(1); }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 130px)) rotate(calc(var(--turn) * 1.6)) scale(.9); }
+}
+.reward-pop { animation: reward-pop 420ms cubic-bezier(.2,1.5,.4,1) both; }
+@keyframes reward-pop { from { opacity: 0; transform: translateY(60px) scale(.7); } to { opacity: 1; transform: none; } }
+.mascot-celebrate { animation: mascot-celebrate 620ms ease-in-out 4; transform-origin: 50% 100%; }
+@keyframes mascot-celebrate {
+  0%, 100% { transform: scale(1.06, .92); }
+  45% { transform: translateY(-13%) rotate(-6deg) scale(.97, 1.05); }
+  60% { transform: translateY(-13%) rotate(6deg) scale(.97, 1.05); }
+}
+.reward-flame { animation: reward-flame 1.8s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes reward-flame { 50% { transform: scale(1.07, 1.12) rotate(2deg); } }
+.reward-level { transition: width 700ms cubic-bezier(.2,.8,.2,1); }
+.reward-silhouette { filter: brightness(0) opacity(.4); }
+.reward-today { animation: reward-today 2s ease-in-out infinite; }
+@keyframes reward-today { 50% { border-color: var(--accent); transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) {
+  .reward-confetti { display: none; }
+  .reward-pop, .mascot-celebrate, .reward-flame, .reward-today { animation: none; }
+  .reward-level { transition: none; }
+}

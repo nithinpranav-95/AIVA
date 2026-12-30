@@ -1,4 +1,4 @@
-import type { WeatherCostume } from "./outfit";
+import type { RewardCostume, WeatherCostume } from "./outfit";
 import rain_cozy from "@/assets/wardrobe/rain-cozy.asset.json";
 import rain_minimal from "@/assets/wardrobe/rain-minimal.asset.json";
 import rain_playful from "@/assets/wardrobe/rain-playful.asset.json";
@@ -18,8 +18,20 @@ import teddy_hoodie from "@/assets/wardrobe/teddy-hoodie.asset.json";
 import ivory_rollneck from "@/assets/wardrobe/ivory-rollneck.asset.json";
 import burgundy_halfzip from "@/assets/wardrobe/burgundy-halfzip.asset.json";
 import black_cableknit from "@/assets/wardrobe/black-cableknit.asset.json";
+import reward_party from "@/assets/wardrobe/reward-party.asset.json";
+import reward_crown from "@/assets/wardrobe/reward-crown.asset.json";
+import reward_hero from "@/assets/wardrobe/reward-hero.asset.json";
+import reward_astronaut from "@/assets/wardrobe/reward-astronaut.asset.json";
+import reward_wizard from "@/assets/wardrobe/reward-wizard.asset.json";
+import reward_champion from "@/assets/wardrobe/reward-champion.asset.json";
 
-export const wardrobe: Record<WeatherCostume, string> = {
+export const wardrobe: Record<WeatherCostume | RewardCostume, string> = {
+  "reward-party": reward_party.url,
+  "reward-crown": reward_crown.url,
+  "reward-hero": reward_hero.url,
+  "reward-astronaut": reward_astronaut.url,
+  "reward-wizard": reward_wizard.url,
+  "reward-champion": reward_champion.url,
   "forest-hoodie": forest_hoodie.url,
   "black-hoodie": black_hoodie.url,
   "teddy-hoodie": teddy_hoodie.url,

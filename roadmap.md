@@ -20,3 +20,5 @@
 - [x] Add Sanctuary status peek and reduced-motion-friendly transitions.
 - [x] Verify interactions on desktop and phone with simulated chat responses, without real calendar writes; 19 targeted tests pass.
 - [x] Apply the required package update; compilation remains green.
+
+- [x] Add daily streaks, XP levels, six earned AIVA outfits and instant celebrations; progress syncs with the account.

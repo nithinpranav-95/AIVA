@@ -1,5 +1,5 @@
 export type Outfit = {
-  costume?: WeatherCostume;
+  costume?: WeatherCostume | RewardCostume;
   head?: string; // worn on top
   neck?: string; // scarf etc.
   hand?: string; // umbrella, etc.
@@ -11,7 +11,12 @@ export const COSTUME_STYLES = ["cozy", "props", "minimal", "playful"] as const;
 export const KNITWEAR = ["forest-hoodie", "black-hoodie", "teddy-hoodie", "ivory-rollneck", "burgundy-halfzip", "black-cableknit"] as const;
 export type WeatherCostume = `${"winter" | "rain" | "sunny"}-${typeof COSTUME_STYLES[number]}` | typeof KNITWEAR[number];
 
-export const COSTUME_LABELS: Record<WeatherCostume, string> = {
+/** Earned looks: year-round, only worn when the user picks them, never part of the automatic weather choice. */
+export type RewardCostume = `reward-${"party" | "crown" | "hero" | "astronaut" | "wizard" | "champion"}`;
+
+export const COSTUME_LABELS: Record<WeatherCostume | RewardCostume, string> = {
+  "reward-party": "Party AIVA", "reward-crown": "Royal AIVA", "reward-hero": "Super AIVA",
+  "reward-astronaut": "Astro AIVA", "reward-wizard": "Wizard AIVA", "reward-champion": "Champion AIVA",
   "winter-cozy": "Cozy knitwear", "winter-props": "Earmuffs & cocoa", "winter-minimal": "Beanie & scarf", "winter-playful": "Bear hood",
   "rain-cozy": "Yellow raincoat", "rain-props": "Clear umbrella", "rain-minimal": "Forest raincoat", "rain-playful": "Duck raincoat",
   "sunny-cozy": "Sun hat & shades", "sunny-props": "Hat & iced drink", "sunny-minimal": "Sun visor", "sunny-playful": "Daisy sun hat",

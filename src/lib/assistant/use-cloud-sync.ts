@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import type { Task } from "./tasks";
 import type { DailyReminder } from "./reminders";
+import type { Win } from "./rewards";
 import { mergeById } from "./sync-merge";
 
 type Status = "signed-out" | "syncing" | "synced" | "error";
@@ -12,24 +13,26 @@ type Status = "signed-out" | "syncing" | "synced" | "error";
 /** A recorded Articulation Practice speech. Speeches are only ever added, so sync always unions them. */
 export type PracticeEntry = { id: string; date: string; time: string; word: string; speech: string; seconds: number };
 
-/** Keeps tasks + reminders + practice speeches in the signed-in user's Lovable Cloud row, live across devices. */
+/** Keeps tasks, reminders, practice speeches and finished-task wins in the signed-in user's Lovable Cloud row, live across devices. */
 export function useCloudSync(opts: {
   loaded: boolean;
   tasks: Task[];
   reminders: DailyReminder[];
   practiceLog: PracticeEntry[];
+  wins: Win[];
   setTasks: Dispatch<SetStateAction<Task[]>>;
   setReminders: Dispatch<SetStateAction<DailyReminder[]>>;
   setPracticeLog: Dispatch<SetStateAction<PracticeEntry[]>>;
+  setWins: Dispatch<SetStateAction<Win[]>>;
 }) {
-  const { loaded, tasks, reminders, practiceLog, setTasks, setReminders, setPracticeLog } = opts;
+  const { loaded, tasks, reminders, practiceLog, wins, setTasks, setReminders, setPracticeLog, setWins } = opts;
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<Status>("signed-out");
   const [ready, setReady] = useState(false);
   const clientId = useRef(crypto.randomUUID());
   const lastSynced = useRef<string>("");
-  const latest = useRef({ tasks, reminders, practiceLog });
-  latest.current = { tasks, reminders, practiceLog };
+  const latest = useRef({ tasks, reminders, practiceLog, wins });
+  latest.current = { tasks, reminders, practiceLog, wins };
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUser(data.user ?? null));
@@ -52,7 +55,7 @@ export function useCloudSync(opts: {
     (async () => {
       const { data, error } = await supabase
         .from("user_stores")
-        .select("tasks, reminders, practice_log")
+        .select("tasks, reminders, practice_log, wins")
         .eq("user_id", user.id)
         .maybeSingle();
       if (cancelled) return;
@@ -60,31 +63,34 @@ export function useCloudSync(opts: {
       const t = mergeById((data?.tasks as Task[]) ?? [], latest.current.tasks);
       const r = mergeById((data?.reminders as DailyReminder[]) ?? [], latest.current.reminders);
       const p = mergeById((data?.practice_log as PracticeEntry[]) ?? [], latest.current.practiceLog);
+      const w = mergeById((data?.wins as Win[]) ?? [], latest.current.wins);
       setTasks(t);
       setReminders(r);
       setPracticeLog(p);
+      setWins(w);
       const { error: upErr } = await supabase.from("user_stores").upsert({
         user_id: user.id,
         tasks: t as never,
         reminders: r as never,
         practice_log: p as never,
+        wins: w as never,
         client_id: clientId.current,
         updated_at: new Date().toISOString(),
       });
       if (cancelled) return;
-      lastSynced.current = JSON.stringify({ tasks: t, reminders: r, practiceLog: p });
+      lastSynced.current = JSON.stringify({ tasks: t, reminders: r, practiceLog: p, wins: w });
       setStatus(upErr ? "error" : "synced");
       setReady(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [loaded, user, setTasks, setReminders, setPracticeLog]);
+  }, [loaded, user, setTasks, setReminders, setPracticeLog, setWins]);
 
   // Push local changes (debounced)
   useEffect(() => {
     if (!ready || !user) return;
-    const snapshot = JSON.stringify({ tasks, reminders, practiceLog });
+    const snapshot = JSON.stringify({ tasks, reminders, practiceLog, wins });
     if (snapshot === lastSynced.current) return;
     const h = setTimeout(async () => {
       setStatus("syncing");
@@ -93,6 +99,7 @@ export function useCloudSync(opts: {
         tasks: tasks as never,
         reminders: reminders as never,
         practice_log: practiceLog as never,
+        wins: wins as never,
         client_id: clientId.current,
         updated_at: new Date().toISOString(),
       });
@@ -100,7 +107,7 @@ export function useCloudSync(opts: {
       setStatus(error ? "error" : "synced");
     }, 600);
     return () => clearTimeout(h);
-  }, [tasks, reminders, practiceLog, ready, user]);
+  }, [tasks, reminders, practiceLog, wins, ready, user]);
 
   // Live updates from other devices
   useEffect(() => {
@@ -111,24 +118,26 @@ export function useCloudSync(opts: {
         "postgres_changes",
         { event: "*", schema: "public", table: "user_stores", filter: `user_id=eq.${user.id}` },
         (payload) => {
-          const row = payload.new as { tasks?: Task[]; reminders?: DailyReminder[]; practice_log?: PracticeEntry[]; client_id?: string };
+          const row = payload.new as { tasks?: Task[]; reminders?: DailyReminder[]; practice_log?: PracticeEntry[]; wins?: Win[]; client_id?: string };
           if (!row || row.client_id === clientId.current) return;
           const t = row.tasks ?? [];
           const r = row.reminders ?? [];
           const cloudSpeeches = row.practice_log ?? [];
+          const cloudWins = row.wins ?? [];
           // Speeches are never replaced: anything recorded here but missing in the cloud is kept and pushed back.
           const p = mergeById(cloudSpeeches, latest.current.practiceLog);
-          lastSynced.current = JSON.stringify({ tasks: t, reminders: r, practiceLog: cloudSpeeches });
+          lastSynced.current = JSON.stringify({ tasks: t, reminders: r, practiceLog: cloudSpeeches, wins: cloudWins });
           setTasks(t);
           setReminders(r);
           setPracticeLog(p);
+          setWins(mergeById(cloudWins, latest.current.wins));
         },
       )
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [ready, user, setTasks, setReminders, setPracticeLog]);
+  }, [ready, user, setTasks, setReminders, setPracticeLog, setWins]);
 
   const signIn = async () => {
     const result = await lovable.auth.signInWithOAuth("google", {

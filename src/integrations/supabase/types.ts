@@ -22,6 +22,7 @@ export type Database = {
           tasks: NonNullable<Json>
           updated_at: string
           user_id: string
+          wins: NonNullable<Json>
         }
         ComputedFields: never
         Insert: {
@@ -31,6 +32,7 @@ export type Database = {
           tasks?: NonNullable<Json>
           updated_at?: string
           user_id: string
+          wins?: NonNullable<Json>
         }
         Update: {
           client_id?: string | null
@@ -39,6 +41,7 @@ export type Database = {
           tasks?: NonNullable<Json>
           updated_at?: string
           user_id?: string
+          wins?: NonNullable<Json>
         }
         Relationships: []
       }
